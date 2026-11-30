@@ -41,6 +41,11 @@ ap.add_argument("--epochs", type=int, default=3)
 ap.add_argument("--lr", type=float, default=2e-5)
 ap.add_argument("--batch", type=int, default=4)
 ap.add_argument("--accum", type=int, default=4)
+ap.add_argument("--val-frac", type=float, default=0.1,
+                help="share of the training cases kept aside (never trained on) to pick the decision threshold")
+ap.add_argument("--grad-ckpt", action="store_true", help="trade speed for much less memory")
+ap.add_argument("--freeze-layers", type=int, default=0,
+                help="freeze the embeddings and the first N encoder layers (less memory, faster)")
 ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--keep-tp", type=float, default=0.7775)
 ap.add_argument("--timing", action="store_true", help="tiny run + estimate for the full split")
@@ -72,11 +77,22 @@ else:
     tr_idx = np.where(df["category"] != held)[0]
     split_name = f"loco_{held}"
 run_name = f"{a.inputs}_{split_name}"
+# validation cases: taken from the TRAINING side only, never trained on; used to choose the
+# threshold that keeps ~77.75% of true positives, so the threshold is not tuned on test cases
+val_idx = np.array([], dtype=int)
+if a.val_frac > 0:
+    rs_v = np.random.RandomState(a.seed)
+    v = []
+    for lab in (0, 1):
+        pool = tr_idx[y_all[tr_idx] == lab]
+        v.extend(rs_v.choice(pool, int(round(len(pool) * a.val_frac)), replace=False))
+    val_idx = np.array(sorted(v), dtype=int)
+    tr_idx = np.setdiff1d(tr_idx, val_idx)
 os.makedirs(a.out, exist_ok=True)
 pred_path = os.path.join(a.out, f"preds_{run_name}.csv")
 if os.path.exists(pred_path) and not a.timing and not a.force:
     raise SystemExit(f"{pred_path} exists; use --force to redo it.")
-print(f"run {run_name}: train {len(tr_idx)}, test {len(te_idx)}, device {dev}, "
+print(f"run {run_name}: train {len(tr_idx)}, val {len(val_idx)}, test {len(te_idx)}, device {dev}, "
       f"inputs {a.inputs}")
 
 tok = AutoTokenizer.from_pretrained(a.model)
@@ -95,6 +111,7 @@ if a.timing:
     rs = np.random.RandomState(0)
     tr_idx = rs.choice(tr_idx, min(64, len(tr_idx)), replace=False)
     te_idx = rs.choice(te_idx, min(48, len(te_idx)), replace=False)
+    val_idx = val_idx[:32]
     a.epochs = 1
 
 def batches(idx, bs, shuffle):
@@ -110,8 +127,21 @@ def batches(idx, bs, shuffle):
             n = len(enc_all[j]); ids[k, :n] = torch.tensor(enc_all[j]); att[k, :n] = 1
         yield chunk, ids.to(dev), att.to(dev), torch.tensor(y_all[chunk]).to(dev)
 
-model = AutoModelForSequenceClassification.from_pretrained(a.model, num_labels=2).to(dev)
-opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.01)
+model = AutoModelForSequenceClassification.from_pretrained(a.model, num_labels=2)
+if a.freeze_layers:
+    base = getattr(model, model.base_model_prefix)
+    for p_ in base.embeddings.parameters():
+        p_.requires_grad = False
+    for layer in base.encoder.layer[:a.freeze_layers]:
+        for p_ in layer.parameters():
+            p_.requires_grad = False
+if a.grad_ckpt:
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+model = model.to(dev)
+n_train_params = sum(p_.numel() for p_ in model.parameters() if p_.requires_grad)
+print("trainable parameters: %.1fM  (batch %d x accum %d, grad-ckpt %s, frozen layers %d)" %
+      (n_train_params / 1e6, a.batch, a.accum, a.grad_ckpt, a.freeze_layers), flush=True)
+opt = torch.optim.AdamW([p_ for p_ in model.parameters() if p_.requires_grad], lr=a.lr, weight_decay=0.01)
 steps = max(1, (len(tr_idx) + a.batch * a.accum - 1) // (a.batch * a.accum)) * a.epochs
 sched = get_linear_schedule_with_warmup(opt, int(0.1 * steps), steps)
 
@@ -128,6 +158,8 @@ for ep in range(a.epochs):
         if (bi + 1) % a.accum == 0:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step(); sched.step(); opt.zero_grad()
+            if dev.type == "mps":
+                torch.mps.empty_cache()
         if (bi + 1) % 50 == 0:
             print(f"  epoch {ep+1} batch {bi+1} loss {run_loss/n_b:.3f}  {time.time()-t_train:.0f}s", flush=True)
     if n_b % a.accum:                            # flush leftover accumulated gradients
@@ -138,7 +170,7 @@ train_secs = time.time() - t_train
 model.eval(); scores = np.zeros(len(df))
 n_inf = 0; inf_secs = 0.0
 with torch.no_grad():
-    for bi, (chunk, ids, att, yb) in enumerate(batches(te_idx, 16, False)):
+    for bi, (chunk, ids, att, yb) in enumerate(batches(np.concatenate([te_idx, val_idx]).astype(int), 16, False)):
         t1 = time.time()
         p = torch.softmax(model(input_ids=ids, attention_mask=att).logits, -1)[:, 1]
         scores[chunk] = p.cpu().numpy()
@@ -163,9 +195,10 @@ if a.timing:
     print("ESTIMATE for this split with 3 epochs: about %.0f minutes (train %d, test %d)" % (est / 60, full_tr, full_te))
     print("(timing run only; nothing saved)")
 else:
-    out = df.loc[te_idx, ["case_id", "label", "category", "cwe"]].copy()
-    out["score"] = scores[te_idx]
-    out.to_csv(pred_path, index=False)
+    cols = ["case_id", "label", "category", "cwe"]
+    out_te = df.loc[te_idx, cols].copy(); out_te["score"] = scores[te_idx]; out_te["role"] = "test"
+    out_va = df.loc[val_idx, cols].copy(); out_va["score"] = scores[val_idx]; out_va["role"] = "val"
+    pd.concat([out_te, out_va]).to_csv(pred_path, index=False)
     with open(os.path.join(a.out, f"info_{run_name}.json"), "w") as f:
         json.dump({"args": vars(a), "input_stats": rep, "train_secs": train_secs}, f, indent=1, default=str)
     print("saved", pred_path)
