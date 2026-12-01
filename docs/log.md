@@ -56,3 +56,38 @@ Reference: base paper best agent (SWE-agent + Claude Sonnet 4) about 0.064 pass-
 **Next**
 - Give `baselines.py` per-category output and the same validation-slice threshold rule as `train_codebert.py`, so both arms are scored the same way.
 - Finish the 5 remaining LOCO runs, then rerun `evaluate_runs.py`.
+
+## 2026-12-01 (later): baselines scored with the CodeBERT protocol
+
+**Done**
+- `scripts/baselines.py` section C: per held-out category, the validation slice is carved exactly as in `train_codebert.py` (RandomState(seed), 10% of each label from the training side). The model is fit on the rest, the threshold is set at the 22.25% quantile of validation TP scores, and it is applied to the held-out category. Validation case IDs were checked against the saved CodeBERT predictions for all 6 finished categories: identical.
+- Sections A and B reproduced exactly. Output saved outside the repo at `work/baselines/baselines_valthr_2026-12-01.txt`.
+
+**Results (PRELIMINARY: one seed, untuned)**
+
+Validation-slice threshold, pooled by counts over all 11 categories (aim: keep 77.75% of TPs):
+
+| features | mean per-category AUC | TPs kept | FPs passed |
+|---|---|---|---|
+| alert + code (LR, TF-IDF) | 0.874 | 0.511 (721/1411) | 0.052 (68/1303) |
+| gb features | 0.932 | 0.393 (554/1411) | 0.023 (30/1303) |
+
+Per-category AUC on the 6 categories CodeBERT has finished:
+
+| category | CodeBERT (both) | LR alert + code | gb features |
+|---|---|---|---|
+| cmdi | 0.736 | 0.826 | 0.882 |
+| ldapi | 0.825 | 0.986 | 0.991 |
+| pathtraver | 0.811 | 0.989 | 0.997 |
+| securecookie | 0.595 | 0.663 | 1.000 |
+| trustbound | 0.723 | 0.961 | 0.960 |
+| xpathi | 0.930 | 1.000 | 1.000 |
+
+**Reading**
+- The threshold-transfer failure is not specific to CodeBERT: every model is miscalibrated on an unseen category (gb kept 0% of TPs on weakrand, 2% on trustbound, 100% on securecookie). The low FP pass rates come with large TP losses, so none of these rows can be set next to the agent's 0.064 at 77.75% TPs kept.
+- On the 6 finished categories, both word-count baselines have higher AUC than CodeBERT on every category. Five categories are still missing; do not state this as a final result.
+- AUCs of 1.000 (securecookie, xpathi) and near 1.000 (sqli, pathtraver) point to template wording that still reveals the label after masking. To be investigated, not reported as a success.
+
+**Next**
+- Finish the 5 remaining CodeBERT LOCO runs (crypto, hash, xss, sqli, weakrand), then compare per category.
+- Optional: inspect which gb features drive the near-perfect categories.

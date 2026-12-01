@@ -6,6 +6,8 @@ Anything a model trained on these does well, CodeBERT could also learn as a shor
 Usage: python3 scripts/baselines.py --csv ~/sifting-noise/work/dataset.csv
 Needs: pip install scikit-learn pandas numpy
 Metrics are out-of-fold (every case is scored by a model that never saw it).
+Sections A and B set the threshold on the pooled test scores (optimistic).
+Section C uses the same per-category split and validation-slice threshold as train_codebert.py.
 """
 import argparse
 import numpy as np
@@ -24,6 +26,10 @@ ap.add_argument("--folds", type=int, default=5)
 ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--keep-tp", type=float, default=0.7775,
                 help="TP retention for the matched operating point (SWE-agent+Claude kept 77.75%%)")
+ap.add_argument("--val-frac", type=float, default=0.1,
+                help="validation slice of the training side for section C (same as train_codebert.py)")
+ap.add_argument("--detail", nargs="*", default=["alert + code", "gb features"],
+                help="feature sets to print per category in section C")
 a = ap.parse_args()
 
 df = pd.read_csv(a.csv, keep_default_na=False)
@@ -105,6 +111,58 @@ print(f"{'features':16s} {'AUC':>6s} {'acc':>6s}  FP pass-through at {a.keep_tp:
 for k in kinds:
     o = run(k, gkf, g)
     print(f"{k:16s} {roc_auc_score(y,o):6.3f} {accuracy_score(y,o>=.5):6.3f}  {op_point(y,o,a.keep_tp):.3f}")
+
+# ---- C) same protocol as train_codebert.py / evaluate_runs.py ----
+# Per held-out category: carve the validation slice EXACTLY as train_codebert.py does
+# (RandomState(seed), val_frac of each label from the training side), fit on the rest,
+# set the threshold on validation TP scores, apply it to the held-out category.
+# Same train/val/test cases as the CodeBERT run for that category, so rows are comparable.
+def val_slice(tr_idx):
+    rs_v = np.random.RandomState(a.seed)
+    v = []
+    for lab in (0, 1):
+        pool = tr_idx[y[tr_idx] == lab]
+        v.extend(rs_v.choice(pool, int(round(len(pool) * a.val_frac)), replace=False))
+    val_idx = np.array(sorted(v), dtype=int)
+    return np.setdiff1d(tr_idx, val_idx), val_idx
+
+def fit_score(kind, tr_i, sc_i):
+    Xtr, Xsc = make(kind)(df.iloc[tr_i], df.iloc[sc_i])
+    if kind == "gb features":
+        m = HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_depth=4,
+                                           l2_regularization=1.0, random_state=a.seed)
+    else:
+        m = LogisticRegression(max_iter=2000, C=1.0)
+    m.fit(Xtr, y[tr_i]); return m.predict_proba(Xsc)[:, 1]
+
+print(f"\nC) leave-one-category-out, threshold from a {a.val_frac:.0%} validation slice of the training side")
+print("   (same split and threshold rule as train_codebert.py; aim: keep "
+      f"{a.keep_tp:.1%} of TPs; 'kept'/'passed' are what was ACHIEVED on the held-out category)")
+cats = sorted(df["category"].unique())
+summary = []
+for k in kinds:
+    rows, tot = [], np.zeros(4, dtype=int)  # tp_kept, tp, fp_pass, fp
+    for c in cats:
+        te_i = np.where(df["category"] == c)[0]
+        tr_i, va_i = val_slice(np.where(df["category"] != c)[0])
+        s = fit_score(k, tr_i, np.concatenate([te_i, va_i]))
+        st, sv = s[:len(te_i)], s[len(te_i):]
+        yt, yv = y[te_i], y[va_i]
+        thr = np.quantile(sv[yv == 1], 1 - a.keep_tp)
+        tp_kept, fp_pass = int((st[yt == 1] >= thr).sum()), int((st[yt == 0] >= thr).sum())
+        tot += [tp_kept, (yt == 1).sum(), fp_pass, (yt == 0).sum()]
+        rows.append((c, len(te_i), roc_auc_score(yt, st), op_point(yt, st, a.keep_tp),
+                     tp_kept / (yt == 1).sum(), fp_pass / (yt == 0).sum()))
+    summary.append((k, np.mean([r[2] for r in rows]), tot))
+    if k in a.detail:
+        print(f"\n  {k}")
+        print(f"  {'category':13s} {'n':>4s} {'AUC':>6s}  {'pass@oracle':>11s}  {'TPs kept':>8s} {'FPs passed':>10s}")
+        for c, n, auc, orc, kept, passed in rows:
+            print(f"  {c:13s} {n:4d} {auc:6.3f}  {orc:11.3f}  {kept:8.3f} {passed:10.3f}")
+print(f"\n  summary over all {len(cats)} categories ('oracle' = threshold set on the category's own test scores)")
+print(f"  {'features':16s} {'mean cat AUC':>12s}  {'TPs kept (pooled counts)':>26s}  {'FPs passed (pooled counts)':>27s}")
+for k, mauc, (tk, tp, fpp, fp) in summary:
+    print(f"  {k:16s} {mauc:12.3f}  {tk/tp:8.3f} ({tk:4d}/{tp:4d})        {fpp/fp:8.3f} ({fpp:4d}/{fp:4d})")
 
 print("\nReference (base paper, SWE-agent + Claude Sonnet 4): FP pass-through about 0.064 "
       "(83 of 1,303) with 77.75% of TPs kept.")
