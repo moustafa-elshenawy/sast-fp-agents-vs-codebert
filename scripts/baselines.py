@@ -13,6 +13,8 @@ import pandas as pd
 from scipy.sparse import hstack, csr_matrix
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.model_selection import StratifiedKFold, GroupKFold
 from sklearn.metrics import roc_auc_score, accuracy_score
 
@@ -45,6 +47,16 @@ def numeric(d, with_len):
 
 def make(kind):
     def f(tr, te):
+        if kind == "gb features":
+            # word counts (top 1500 per field, fit on train) + tool/length numbers, dense for boosting
+            parts_tr, parts_te = [], []
+            for c in ["alert_text", "code_window"]:
+                v = CountVectorizer(token_pattern=r"[A-Za-z_][A-Za-z0-9_]+", min_df=5,
+                                    max_features=1500, lowercase=False)
+                parts_tr.append(v.fit_transform(tr[c])); parts_te.append(v.transform(te[c]))
+            parts_tr.append(csr_matrix(numeric(tr, True))); parts_te.append(csr_matrix(numeric(te, True)))
+            return (hstack(parts_tr).toarray().astype(np.float32),
+                    hstack(parts_te).toarray().astype(np.float32))
         if kind in ("tools", "tools+lengths"):
             Xtr, Xte = numeric(tr, kind == "tools+lengths"), numeric(te, kind == "tools+lengths")
             mu, sd = Xtr.mean(0), Xtr.std(0) + 1e-9
@@ -70,11 +82,15 @@ def run(kind, splitter, groups=None):
     for tr_i, te_i in splitter.split(df, y, groups):
         tr, te = df.iloc[tr_i], df.iloc[te_i]
         Xtr, Xte = make(kind)(tr, te)
-        m = LogisticRegression(max_iter=2000, C=1.0)
+        if kind == "gb features":   # fixed settings, no tuning on test folds
+            m = HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_depth=4,
+                                               l2_regularization=1.0, random_state=a.seed)
+        else:
+            m = LogisticRegression(max_iter=2000, C=1.0)
         m.fit(Xtr, y[tr_i]); oof[te_i] = m.predict_proba(Xte)[:, 1]
     return oof
 
-kinds = ["tools", "tools+lengths", "alert text", "code window", "alert + code"]
+kinds = ["tools", "tools+lengths", "alert text", "code window", "alert + code", "gb features"]
 skf = StratifiedKFold(a.folds, shuffle=True, random_state=a.seed)
 print("A) random 5-fold (test cases have look-alike siblings in training)")
 print(f"{'features':16s} {'AUC':>6s} {'acc':>6s}  FP pass-through at {a.keep_tp:.1%} TP kept")
