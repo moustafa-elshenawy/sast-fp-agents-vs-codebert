@@ -160,3 +160,38 @@ Validation-slice threshold, pooled by counts: agent (binary verdict) 0.777 kept 
 **Next**
 - Code-only CodeBERT control (500 code tokens): tests whether the input budget is the handicap.
 - Alert-only control; feature inspection for gb on crypto/hash/securecookie.
+
+## 2026-12-02: code-only CodeBERT control (leave-one-category-out, 11 of 11)
+
+**Done**
+- `train_codebert.py --inputs code` (500 code tokens, no alert), same recipe and splits as the full model. All 11 runs finished cleanly (log: `work/loco_code.log`). With 500 code tokens, flagged lines are lost in 0.6% of TP cases and 0% of FP cases (full model: 3.3% / 1.3%).
+
+**Results (PRELIMINARY: one seed, untuned), AUC per held-out category**
+
+| category | full (alert + 370 code) | code only (500 code) |
+|---|---|---|
+| cmdi | 0.736 | 0.938 |
+| crypto | 0.660 | 0.536 |
+| hash | 0.671 | 0.552 |
+| ldapi | 0.825 | 0.688 |
+| pathtraver | 0.811 | 0.800 |
+| securecookie | 0.595 | 0.578 |
+| sqli | 0.848 | 0.594 |
+| trustbound | 0.723 | 0.918 |
+| weakrand | 0.950 | 0.115 |
+| xpathi | 0.930 | 0.500 |
+| xss | 0.675 | 0.659 |
+| mean | 0.766 | 0.625 |
+
+Pooled AUC 0.581. Validation-slice threshold, pooled by counts: TPs kept 799/1,411 (0.566), FPs passed 698/1,303 (0.536).
+
+**Reading**
+- The 370-token code budget is not the main handicap: with 500 code tokens CodeBERT improves on 2 categories (cmdi, trustbound) and drops on 7; mean AUC falls from 0.766 to 0.625.
+- Most of the signal the full model uses comes from the alert text. Without it the model is at chance on xpathi (0.500) and near chance on crypto, hash and sqli.
+- Code-only CodeBERT (mean 0.625) is below logistic regression on the code window (mean per-category AUC 0.778, `baselines.py` section C). In this setup, fine-tuning on about 2,200 template-generated files did not teach CodeBERT to separate vulnerable from safe code in an unseen category.
+- weakrand AUC 0.115: the ranking is almost fully inverted (flipped it would be about 0.885). A pattern learned on the other categories points the wrong way here. Candidate case for the failure analysis.
+
+**Next**
+- Alert-only control.
+- Inspect weakrand code-only scores (which tokens drive the inversion) and gb features on crypto/hash/securecookie.
+- Draft Section IV.
