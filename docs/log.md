@@ -91,3 +91,33 @@ Per-category AUC on the 6 categories CodeBERT has finished:
 **Next**
 - Finish the 5 remaining CodeBERT LOCO runs (crypto, hash, xss, sqli, weakrand), then compare per category.
 - Optional: inspect which gb features drive the near-perfect categories.
+
+## 2026-12-01 (later): released agent verdicts per category
+
+**Done**
+- `scripts/agent_verdicts.py` reads `agent-swe-agent-triage-result.json` for every case (keys: label, confidence, confidence_score, reason, evidence, agent, case_id; checked against the files) and joins it to `dataset.csv`. All 2,714 cases matched, none missing on either side. Per-case output saved outside the repo at `work/agent_verdicts.csv`.
+- The 4 excluded TP cases (BenchmarkTest00119, 01480, 02018 crypto; 02588 xss) are exactly the 4 with no SWE-agent + Claude run folder, so both arms use the same 1,411 TP and 1,303 FP cases.
+- Totals reproduce the base paper: FPs passed 83/1,303 (0.064; the paper's 6.3% uses 1,325), TPs kept 1,097/1,411 (0.7775). Per-CWE miss rates reproduce the paper exactly: crypto 98/127 = 77.17%, hash 109/129 = 84.50%, trustbound 64/83 = 77.11%.
+
+| category | FPs passed | TPs kept | AUC* |
+|---|---|---|---|
+| cmdi | 2/123 (0.016) | 123/126 (0.976) | 0.996 |
+| crypto | 47/116 (0.405) | 29/127 (0.228) | 0.422 |
+| hash | 2/107 (0.019) | 20/129 (0.155) | 0.552 |
+| ldapi | 1/32 (0.031) | 27/27 (1.000) | 0.974 |
+| pathtraver | 3/133 (0.023) | 125/133 (0.940) | 0.965 |
+| securecookie | 10/31 (0.323) | 18/36 (0.500) | 0.624 |
+| sqli | 2/232 (0.009) | 269/272 (0.989) | 0.993 |
+| trustbound | 0/43 (0.000) | 19/83 (0.229) | 0.840 |
+| weakrand | 11/275 (0.040) | 208/218 (0.954) | 0.972 |
+| xpathi | 0/20 (0.000) | 15/15 (1.000) | 1.000 |
+| xss | 5/191 (0.026) | 244/245 (0.996) | 0.989 |
+| ALL | 83/1,303 (0.064) | 1,097/1,411 (0.777) | 0.904 |
+
+\* AUC from a derived score (confidence if verdict TP, 1 - confidence if FP). confidence_score is coarse (2,571 of 2,714 are 0.9 or 0.95), so this AUC is secondary; the verdict counts are the primary agent numbers.
+
+**Reading (hypothesis, not a result)**
+- The agent is near-perfect on the injection categories and weak on crypto, hash, trustbound and securecookie. On the finished categories the word-count baselines are strongest exactly there (gb AUC: securecookie 1.000, crypto 0.872, hash 0.864). In these categories the vulnerability often hinges on a single token (algorithm name, `setSecure(true)`), which word counts can capture legitimately. To be checked with feature inspection and the full CodeBERT LOCO runs before any claim.
+
+**Next**
+- Finish CodeBERT LOCO (crypto, hash, xss, sqli, weakrand running), then build the per-category three-arm table for Section IV.
