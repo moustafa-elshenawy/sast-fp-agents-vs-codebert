@@ -121,3 +121,42 @@ Per-category AUC on the 6 categories CodeBERT has finished:
 
 **Next**
 - Finish CodeBERT LOCO (crypto, hash, xss, sqli, weakrand running), then build the per-category three-arm table for Section IV.
+
+## 2026-12-01 (later): CodeBERT leave-one-category-out complete (11 of 11)
+
+**Done**
+- Remaining runs finished cleanly (crypto, hash, xss, sqli, weakrand; "TEST" and "saved" present for each, no errors). The Mac slept overnight with the lid closed (`caffeinate -i` does not prevent lid sleep); training paused and resumed, so the logged wall-clock times for xss include sleep. Results are unaffected.
+- `evaluate_runs.py` over all 11: pooled AUC 0.722, mean per-category AUC 0.766. Validation-slice threshold, pooled by counts: TPs kept 526/1,411 (0.373), FPs passed 215/1,303 (0.165).
+
+**Three-arm comparison, per held-out category (PRELIMINARY: one seed, untuned)**
+
+| category | agent FPs passed / TPs kept | agent AUC* | CodeBERT AUC | LR alert+code AUC | gb AUC |
+|---|---|---|---|---|---|
+| cmdi | 0.016 / 0.976 | 0.996 | 0.736 | 0.826 | 0.882 |
+| crypto | 0.405 / 0.228 | 0.422 | 0.660 | 0.802 | 0.872 |
+| hash | 0.019 / 0.155 | 0.552 | 0.671 | 0.623 | 0.864 |
+| ldapi | 0.031 / 1.000 | 0.974 | 0.825 | 0.986 | 0.991 |
+| pathtraver | 0.023 / 0.940 | 0.965 | 0.811 | 0.989 | 0.997 |
+| securecookie | 0.323 / 0.500 | 0.624 | 0.595 | 0.663 | 1.000 |
+| sqli | 0.009 / 0.989 | 0.993 | 0.848 | 0.991 | 0.998 |
+| trustbound | 0.000 / 0.229 | 0.840 | 0.723 | 0.961 | 0.960 |
+| weakrand | 0.040 / 0.954 | 0.972 | 0.950 | 0.899 | 0.772 |
+| xpathi | 0.000 / 1.000 | 1.000 | 0.930 | 1.000 | 1.000 |
+| xss | 0.026 / 0.996 | 0.989 | 0.675 | 0.870 | 0.914 |
+| mean | | 0.848 | 0.766 | 0.874 | 0.932 |
+
+\* derived from coarse confidence; secondary.
+
+Validation-slice threshold, pooled by counts: agent (binary verdict) 0.777 kept / 0.064 passed; CodeBERT 0.373 / 0.165; gb 0.393 / 0.023; LR alert+code 0.511 / 0.052.
+
+**Reading**
+- Fine-tuned CodeBERT does not beat the agent overall: fewer TPs kept and more FPs passed. It has higher AUC than the agent only on crypto, hash and (narrowly) securecookie.
+- CodeBERT is the weakest of the trained arms: LR or gb has higher AUC on 10 of 11 categories (exception: weakrand, CodeBERT 0.950 vs gb 0.772). This is a negative result for CodeBERT and is reported as such.
+- gb is strongest where the agent is weakest (crypto, hash, securecookie). Hypothesis (unchecked): there the label hinges on a single token (algorithm name, `setSecure`), which word counts capture.
+- No trained arm's threshold transfers to an unseen category (CodeBERT achieved TP retention ranges from 0.000 to 1.000).
+
+**Caveats**: one seed; untuned; CodeBERT sees a 370-token code selection while the baselines see the 70-line window (median 861 tokens), a handicap that may explain part of the gap; small categories (xpathi 35, ldapi 59, securecookie 67) are noisy; the agent sees the whole code base.
+
+**Next**
+- Code-only CodeBERT control (500 code tokens): tests whether the input budget is the handicap.
+- Alert-only control; feature inspection for gb on crypto/hash/securecookie.
