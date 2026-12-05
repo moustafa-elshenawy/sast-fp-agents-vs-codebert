@@ -195,3 +195,40 @@ Pooled AUC 0.581. Validation-slice threshold, pooled by counts: TPs kept 799/1,4
 - Alert-only control.
 - Inspect weakrand code-only scores (which tokens drive the inversion) and gb features on crypto/hash/securecookie.
 - Draft Section IV.
+
+## 2026-12-05: alert-only CodeBERT control (leave-one-category-out, 11 of 11)
+
+**Done**
+- `train_codebert.py --inputs alert` (500 alert tokens, no code), same recipe and splits. All 11 runs finished cleanly (log: `work/loco_alert.log`). Mean input 130 tokens; no alert lines dropped for either label, so the alert-truncation asymmetry of the full model does not apply here. About 25 minutes per category.
+
+**Results (PRELIMINARY: one seed, untuned), AUC per held-out category**
+
+| category | full | code only | alert only |
+|---|---|---|---|
+| cmdi | 0.736 | 0.938 | 0.702 |
+| crypto | 0.660 | 0.536 | 0.820 |
+| hash | 0.671 | 0.552 | 0.410 |
+| ldapi | 0.825 | 0.688 | 0.838 |
+| pathtraver | 0.811 | 0.800 | 0.774 |
+| securecookie | 0.595 | 0.578 | 0.882 |
+| sqli | 0.848 | 0.594 | 0.826 |
+| trustbound | 0.723 | 0.918 | 0.699 |
+| weakrand | 0.950 | 0.115 | 1.000 |
+| xpathi | 0.930 | 0.500 | 0.855 |
+| xss | 0.675 | 0.659 | 0.654 |
+| mean | 0.766 | 0.625 | 0.769 |
+
+Alert only: pooled AUC 0.708. Validation-slice threshold, pooled by counts: TPs kept 512/1,411 (0.363), FPs passed 176/1,303 (0.135). On weakrand (AUC 1.000) that threshold kept 0 TPs.
+
+**Weakrand check (from dataset.csv)**
+- All 493 weakrand cases are flagged by CodeQL, Semgrep and SonarQube. Every case carries CodeQL `java/xss`, Semgrep `cookie-missing-samesite` and SonarQube `java:S1989`, whatever the label.
+- CodeQL `java/insecure-randomness` fires on 218/218 TP cases and 0/275 FP cases. The label is fully determined by whether that one rule fired.
+- So the weakrand FP-pool cases are flagged only by rules for other vulnerability types. The base paper's FP pool counts a case if any tool flags it for any rule.
+
+**Reading**
+- Alert alone matches alert + code on average (0.769 vs 0.766); the code adds nothing on average to CodeBERT in this setup.
+- Part of the filtering task on this benchmark may be solved by asking whether a rule matching the case's category fired. This bears on how all arms, including the agent, should be read. Not yet tested beyond weakrand.
+- hash alert-only 0.410 is below chance (partly inverted ranking), while crypto alert-only is 0.820; worth inspecting in the failure analysis.
+
+**Open decision**
+- Whether to add a "category-matching rule fired" baseline (keep a case only if a rule for its own CWE fired). Not added; needs the author's decision.
