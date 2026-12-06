@@ -232,3 +232,71 @@ Alert only: pooled AUC 0.708. Validation-slice threshold, pooled by counts: TPs 
 
 **Open decision**
 - Whether to add a "category-matching rule fired" baseline (keep a case only if a rule for its own CWE fired). Not added; needs the author's decision.
+
+## 2026-12-05/06: post-hoc extensions after the planned comparison
+
+**Order of events (keep this order in the paper).** The planned comparison finished first. Fine-tuned CodeBERT (alert + code, alert only, code only) did not match the released agent verdicts, and its validation-slice thresholds did not transfer to unseen categories. Everything in this entry was added AFTER seeing that, so it is post-hoc and exploratory. The planned results remain the primary result. Stopping rule: two hybrid operating rules (T77, TAG) and no further hybrid variants, because more would amount to tuning on the 11 categories.
+
+### 1. Threshold calibration (`scripts/calibration_eval.py`)
+- P1 (planned): threshold from the 10% validation slice of the training side. That slice shares its categories with the training data, so its scores are over-confident next to an unseen category.
+- P2 (post-hoc): for held-out category c, the threshold keeps 77.75% of the TPs among the test rows of the other ten folds. Approximate nesting: those ten models were trained with c's labels.
+
+| CodeBERT inputs | P1 kept / passed | P2 kept / passed |
+|---|---|---|
+| alert + code | 0.373 / 0.165 | 0.745 / 0.520 |
+| code only | 0.566 / 0.536 | 0.780 / 0.639 |
+| alert only | 0.363 / 0.135 | 0.701 / 0.389 |
+
+Agent reference: 0.777 kept / 0.064 passed. Reading: P2 repairs the retention and exposes the real gap. At 70-78% retention CodeBERT still passes 39-64% of false alarms. The earlier collapse was partly the P1 protocol.
+
+### 2. Agent verdict + gradient boosting (`scripts/hybrid_eval.py`)
+Fully nested leave-one-category-out. Gradient boosting uses the same features and fixed settings as the `gb features` baseline. Every training-side case gets an out-of-category score (a model trained without its category). A logistic-regression stacker uses [agent called TP, agent confidence score, model logit, called x logit]. Thresholds come from training-side out-of-category scores only. Validation slices were checked identical to the CodeBERT runs. Two rules, fixed before the second one ran: T77 keeps 77.75% of training-side TPs; TAG keeps as many training-side TPs as the agent does.
+
+| arm (pooled by counts) | T77 kept / passed | TAG kept / passed |
+|---|---|---|
+| agent verdict | 0.777 (1097/1411) / 0.064 (83/1303) | same |
+| gradient boosting alone | 0.785 (1108) / 0.084 (109) | 0.751 (1059) / 0.082 (107) |
+| agent + gradient boosting | 0.726 (1024) / 0.021 (28) | 0.747 (1054) / 0.041 (53) |
+
+Paired bootstrap vs the agent (2,000 resamples of cases, pp, [95% interval]; case sampling only):
+- model alone, T77: TPs kept +0.8 [-2.2, +3.8], FPs passed +2.0 [+0.2, +3.8].
+- hybrid, T77: TPs kept -5.2 [-6.6, -3.8], FPs passed -4.2 [-5.4, -3.2].
+- hybrid, TAG: TPs kept -3.0 [-4.8, -1.4], FPs passed -2.3 [-3.3, -1.4].
+
+Hybrid (TAG) vs agent per category: strictly better in crypto, ldapi, pathtraver, securecookie, sqli, xss; equal in xpathi; loses TPs in cmdi, hash, trustbound, weakrand. Overall it is a different trade-off (about 1.4 real vulnerabilities dismissed per false alarm removed), not a strict win. Mean per-category AUC: agent 0.848 (derived from coarse confidence), model 0.932, hybrid 0.942.
+
+### 3. Routing upper bound (SUPERSEDED, do not cite)
+Computed with an inline snippet that was not saved as a script. Routing the base paper's three weak CWEs (crypto, hash, trustbound) to gradient boosting and the rest to the agent gave 0.913 kept (1288/1411) and 0.048 passed (63/1303). The routing choice came from the base paper's failure table on the same data, so it is not nested. Replaced by section 4.
+
+### 4. Pilot routing (`scripts/pilot_routing.py`)
+Per category, a random labelled pilot (k/2 TP + k/2 FP, capped at half of each class) picks the arm with the highest TPR - FPR among agent, gradient boosting alone (TAG) and hybrid (TAG). The chosen arm and the agent are scored on the non-pilot cases. 2,000 random pilots per k. Success criterion written in the script docstring BEFORE the run: at k = 20, mean paired TPs-kept difference > 0, mean paired FPs-passed difference < 0, and not worse on both in at least 90% of pilots.
+
+| k | agent kept / passed | routed kept / passed | difference (pp) | strictly better on both |
+|---|---|---|---|---|
+| 10 | 0.780 / 0.063 | 0.915 / 0.048 | +13.5 [+8.7, +15.2] / -1.5 [-2.2, -0.1] | 97.7% |
+| 20 | 0.783 / 0.062 | 0.921 / 0.047 | +13.9 [+10.7, +15.0] / -1.5 [-2.3, -1.0] | 99.0% |
+| 40 | 0.790 / 0.061 | 0.926 / 0.045 | +13.6 [+10.4, +14.7] / -1.5 [-2.2, -0.9] | 99.8% |
+
+Criterion at k = 20: MET. Arm chosen at k = 20: crypto, hash, trustbound mostly gradient boosting; securecookie hybrid; cmdi, weakrand, xpathi, xss mostly the agent; ldapi, pathtraver, sqli mixed. The spread is over random pilots only. Those three CWEs hold 271 of the agent's 314 dismissed TPs.
+
+### 5. Shared-marker audit (`scripts/marker_audit.py`)
+- The tokens that point the same way across the most categories look like the benchmark's helper idioms (inferred from the tokens, not yet from reading the code): happen / never / should (TP direction in 8 of 10 categories), Base64 / encodeBase64 / codec (TP in 7 of 9), L47 and getTheValue (FP direction in 6 of 9).
+- Strict one-token marker rule built from the other categories only: decides 190 of 2,714 cases (7.0%), 89.5% correct (170/190); per-category accuracy ranges from 0.0 to 1.0 on small coverage.
+- Reading: the cheap model is not a simple lookup on single tokens, but shared helper cues exist, and the audit cannot show that the model understands code.
+
+### Prior-work leads (listing-level only, nothing opened; UNVERIFIED)
+- Case-Level Verification in Scanner-LLM Cascades (arXiv 2610.08406).
+- LLM-Driven Adaptive Source-Sink Identification and False Positive Mitigation for Static Analysis (arXiv 2511.04023).
+- How Code Representation Shapes False-Positive Dynamics in Cross-Language LLM Vulnerability Detection (arXiv 2604.27714): reports lexical priors on OWASP.
+- Keyword bias in Java vulnerability detection (CEUR-WS Vol-4238, paper1); JavaVulBench (holds out CWE families).
+- Do not claim "first". Wording: "in the literature I reviewed", and read these before updating Section II.
+
+### Caveats to carry into the paper
+- Post-hoc direction: routing was chosen after seeing where the agent fails. The pre-registered criterion covers only the pilot-routing step.
+- Synthetic template-generated benchmark with shared helper idioms; nothing tested on real code.
+- One seed; the same 11 categories were used for design and evaluation; intervals cover case sampling (bootstrap) or pilot draws only, not training randomness.
+- The agent uses no labels and sees the whole code base; our arms use labels from the other categories (and the pilot for routing) and see a masked window.
+- Agent AUC is derived from a coarse confidence score: secondary.
+
+### Pre-specified next step (written before it was run): marker-removal stress test
+Remove every token that points the same way (TP share >= 0.9 or <= 0.1, with >= 5 cases) in 6 or more categories, using the marker_audit Part 1 definition computed on all cases, from the alert and code vocabularies. Rerun `hybrid_eval.py` and `pilot_routing.py`. Same pass/fail rule as section 4. Markers are defined on all categories, which is deliberately harsher on the model, not a tuning step. Limitation: it removes single-token cues only; combinations of other tokens can remain.
