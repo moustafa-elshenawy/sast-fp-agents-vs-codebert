@@ -324,3 +324,29 @@ Pre-specified criterion (k = 20): MET. At k = 10 the FPs-passed interval now tou
 **Reading**: the routed gain does not hinge on those 12 single-token cues. Not shown: that no other shared cue remains (combinations of other tokens can), or that the model understands code.
 
 **Open (untested)**: the gain in crypto, hash and trustbound may come mostly from the scanners' rule output in the alert text (as in weakrand, where one rule separates the labels), not from the code. Earlier alert-only CodeBERT results (mean AUC 0.769 vs 0.766 for alert + code) point the same way. A descriptive rule audit by category is planned for the failure analysis.
+
+## 2026-12-06 (later): failure audit, table generator, agent cost, drafts of Sections III and IV
+
+**Done**
+- `scripts/failure_audit.py` (descriptive, post-hoc): best scanner rule per category, generic rules, keyword counts on the agent's reasons, token-level reversal search. Output: `work/baselines/failure_audit_2026-12-06.txt`.
+- `scripts/agent_cost.py`: cost and effort of the released runs from `info.model_stats` in the saved trajectories. Output: `work/baselines/agent_cost_2026-12-06.txt`.
+- `scripts/make_tables.py`: regenerates every table of Sections III and IV from saved per-case files (recomputed) and saved text outputs (parsed). It starts with a reproduction check against values logged earlier; all 12 checks pass. Output: `work/tables_generated.md`.
+- `scripts/fill_tables.py` and `scripts/check_draft_numbers.py`: fill table placeholders in the Section IV template with the generated tables (verbatim), and list every result-like number in a draft that does not occur in any saved output.
+- `docs/paper/section3_design_draft2.md`, `docs/paper/section4_results_template.md` (edit this one) and `docs/paper/section4_results_draft1.md` (generated from the template).
+- Re-checked from raw data: 1,415 TP rows, 30,571 flagged lines (none blank), 2,710 unique masked files, token statistics (median alert + window 1,057 tokens, 87.5% over 512), input losses (info JSONs), budgets 120 + 370 / 500 (cb_inputs.py).
+
+**Findings (all descriptive, one seed, post-hoc)**
+- One scanner rule separates the labels perfectly in three categories (TP share 1.00, FP share 0.00): crypto (Semgrep desede-is-deprecated and des-is-deprecated), securecookie (CodeQL insecure-cookie), weakrand (CodeQL insecure-randomness). Hash: use-of-sha1 fires in 47% of TP cases and no FP case. In the other seven categories the best rule also fires in 24% to 56% of FP cases. The agent's J (TP rate minus FP rate): crypto -0.177, securecookie +0.177, weakrand +0.914, hash +0.136; above 0.90 in six of the seven others; trustbound 0.229.
+- The agent's prompt (all 2,714 task files) asks for one verdict on "one or more SAST findings", with a rule to be conservative about TP, and shows the unmasked file: the package `org.owasp.benchmark.testcode` and the servlet path naming the category are in every task file. All verdicts are TP or FP (none UNKNOWN).
+- Reasons for the 271 dismissed TPs in crypto, hash and trustbound: 244 (90%) mention XSS or HTML encoding, 136 (50%) mention the category's own issue, 118 both, 9 neither. For the 68 TPs it keeps there: 67 (99%) mention the own issue, 17 (25%) XSS. Hand-read random sample of 18 (6 per category, seed 0): 16 centre on the XSS finding. These are keyword counts plus one reading by the assistant; the author should read the sample too.
+- The agent names the benchmark or test suite in 94 of 2,714 reasons (3.5%): 37 of 314 dismissed TPs (11.8%), 41 of 1,097 kept TPs (3.7%), 15 of 1,220 dismissed FPs, 1 of 83 passed FPs.
+- Token-level reversal search (weakrand code-only AUC 0.115, hash alert-only 0.410): NEGATIVE. The first pass with purity cut-offs found no token; the ranked version found tokens with no strong direction elsewhere. Report both reversals as unexplained.
+- Agent cost per case (SWE-agent log): mean $0.154, median $0.136, range $0.044 to $0.663, $418 in total, 10.5 model calls and 132,888 input tokens on average. CodeBERT training: median 52 min (alert + code), 62 (code only), 23 (alert only), 29.0 h in total (one run includes laptop sleep). Nested gradient boosting + stacker: 188 s for the whole evaluation. Inference time of CodeBERT not measured.
+- The oracle in `make_tables.py` is now the POOLED oracle (one threshold on pooled test scores). The earlier per-category oracle is not a bound for pooled results, because the agent's retention differs by category (22.8% to 100%). Pooled oracle FPs passed at about 77.7% kept: CodeBERT alert + code 49.6%, code only 63.9%, alert only 38.9%, gradient boosting 8.1%, hybrid 4.9%.
+- P1 achieved TPs kept by category ranged from 0.0% to 100.0% (alert + code), 0.0% to 99.6% (code only), 0.0% to 100.0% (alert only).
+
+**Open for the author**
+- Read the 18 sampled reasons (run `failure_audit.py`, look at the spot-check block) before keeping the sentence "16 of 18".
+- Section II must be updated after reading the closest prior work (cascades, hybrids, lexical-prior papers in `docs/prior_work.md` and the leads in the log); do not claim novelty for the hybrid or the routing.
+- Decide "we" or "I", whether the repository will be public, the exact Week 11 date, and whether to tell Dr. Maher about the labelled extension.
+- Fig. 1 is still a placeholder; a TPs-kept against FPs-passed figure needs matplotlib (not installed).
