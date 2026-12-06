@@ -22,6 +22,8 @@ Usage:
   python3 scripts/hybrid_eval.py --csv ~/sifting-noise/work/dataset.csv \
       --agent ~/sifting-noise/work/agent_verdicts.csv --runs ~/sifting-noise/work/runs \
       --out ~/sifting-noise/work/hybrid_scores.csv
+Stress test (pre-specified on 2026-12-06, see docs/log.md): add  --drop-markers 6  to remove the tokens that
+point the same way in 6 or more categories from the word-count features, and write to a different --out file.
 """
 import argparse, os, time
 import numpy as np
@@ -42,6 +44,9 @@ ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--val-frac", type=float, default=0.1)
 ap.add_argument("--keep-tp", type=float, default=0.7775)
 ap.add_argument("--boot", type=int, default=2000)
+ap.add_argument("--drop-markers", type=int, default=0,
+                help="stress test: remove from the word-count features every token that points the same way "
+                     "in at least this many categories (0 = off)")
 a = ap.parse_args()
 
 df = pd.read_csv(a.csv, keep_default_na=False)
@@ -55,6 +60,26 @@ called = (df["verdict"] == "TP").astype(float).values
 agent_score = np.where(called == 1, df["confidence_score"].values, 1 - df["confidence_score"].values)
 catv = df["category"].values
 cats = sorted(set(catv))
+TOKEN = r"[A-Za-z_][A-Za-z0-9_]+"
+
+
+def find_markers(min_cats, min_present=30, min_cat_cases=5, purity=0.9):
+    """Tokens that point the same way (TP share >= purity or <= 1 - purity, with >= min_cat_cases cases)
+    in at least min_cats categories. Same definition as marker_audit.py part 1, computed on all cases."""
+    cv = CountVectorizer(token_pattern=TOKEN, binary=True, min_df=min_present, lowercase=False)
+    X = cv.fit_transform(df["alert_text"] + "\n" + df["code_window"]).toarray().astype(np.int32)
+    pres = np.stack([X[catv == c].sum(0) for c in cats])
+    tpc = np.stack([X[(catv == c) & (y == 1)].sum(0) for c in cats])
+    pur = tpc / np.maximum(pres, 1)
+    big = pres >= min_cat_cases
+    n_dir = np.maximum(((pur >= purity) & big).sum(0), ((pur <= 1 - purity) & big).sum(0))
+    return sorted(cv.get_feature_names_out()[n_dir >= min_cats])
+
+
+DROP = find_markers(a.drop_markers) if a.drop_markers else []
+if DROP:
+    print(f"MARKER-REMOVAL STRESS TEST: dropping {len(DROP)} tokens that point the same way in >= "
+          f"{a.drop_markers} categories:\n  " + ", ".join(DROP), flush=True)
 
 TOOLS = ["CodeQL", "Semgrep", "Joern", "Sonarqube"]
 
@@ -73,7 +98,8 @@ def gb_scores(train_i, score_i):
     tr, sc = df.iloc[train_i], df.iloc[score_i]
     ptr, psc = [], []
     for c in ["alert_text", "code_window"]:
-        v = CountVectorizer(token_pattern=r"[A-Za-z_][A-Za-z0-9_]+", min_df=5, max_features=1500, lowercase=False)
+        v = CountVectorizer(token_pattern=TOKEN, min_df=5, max_features=1500, lowercase=False,
+                            stop_words=DROP or None)
         ptr.append(v.fit_transform(tr[c])); psc.append(v.transform(sc[c]))
     ptr.append(csr_matrix(numeric(tr))); psc.append(csr_matrix(numeric(sc)))
     m = HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_depth=4,

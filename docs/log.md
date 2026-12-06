@@ -300,3 +300,27 @@ Criterion at k = 20: MET. Arm chosen at k = 20: crypto, hash, trustbound mostly 
 
 ### Pre-specified next step (written before it was run): marker-removal stress test
 Remove every token that points the same way (TP share >= 0.9 or <= 0.1, with >= 5 cases) in 6 or more categories, using the marker_audit Part 1 definition computed on all cases, from the alert and code vocabularies. Rerun `hybrid_eval.py` and `pilot_routing.py`. Same pass/fail rule as section 4. Markers are defined on all categories, which is deliberately harsher on the model, not a tuning step. Limitation: it removes single-token cues only; combinations of other tokens can remain.
+
+## 2026-12-06: marker-removal stress test (rule written in the 2026-12-05/06 entry before the run)
+
+**Done**
+- `hybrid_eval.py` gained `--drop-markers N` (default off, so the logged results are unchanged). With N = 6 it removes from the word-count features every token that points the same way (TP share >= 0.9 or <= 0.1, >= 5 cases) in >= 6 categories. 12 tokens were dropped: Base64, L47, another, binary, codec, decodeBase64, encodeBase64, getBytes, getTheValue, happen, never, should.
+- Outputs saved outside the repo: `work/hybrid_scores_nomarkers.csv`, `work/baselines/hybrid_eval_nomarkers_2026-12-06.txt`, `work/baselines/pilot_routing_nomarkers_2026-12-06.txt`.
+
+**Results (PRELIMINARY: one seed)**
+
+| | with the 12 tokens | without them |
+|---|---|---|
+| gradient boosting alone, TAG: kept / passed | 0.751 (1059) / 0.082 (107) | 0.752 (1061) / 0.084 (109) |
+| gradient boosting alone, T77: kept / passed | 0.785 (1108) / 0.084 (109) | 0.762 (1075) / 0.084 (110) |
+| hybrid, TAG: kept / passed | 0.747 (1054) / 0.041 (53) | 0.744 (1050) / 0.045 (59) |
+| hybrid, T77: kept / passed | 0.726 (1024) / 0.021 (28) | 0.721 (1018) / 0.024 (31) |
+| mean per-category AUC, gradient boosting / hybrid | 0.932 / 0.942 | 0.930 / 0.937 |
+| pilot routing, k = 20, difference vs agent (pp) | TPs +13.9 [+10.7, +15.0], FPs -1.5 [-2.3, -1.0] | TPs +13.9 [+10.8, +15.0], FPs -1.5 [-2.2, -0.9] |
+| strictly better on both (k = 10 / 20 / 40) | 97.7% / 99.0% / 99.8% | 97.2% / 99.0% / 99.8% |
+
+Pre-specified criterion (k = 20): MET. At k = 10 the FPs-passed interval now touches zero (-1.5 [-2.2, +0.0]); use k = 20 as the headline pilot size.
+
+**Reading**: the routed gain does not hinge on those 12 single-token cues. Not shown: that no other shared cue remains (combinations of other tokens can), or that the model understands code.
+
+**Open (untested)**: the gain in crypto, hash and trustbound may come mostly from the scanners' rule output in the alert text (as in weakrand, where one rule separates the labels), not from the code. Earlier alert-only CodeBERT results (mean AUC 0.769 vs 0.766 for alert + code) point the same way. A descriptive rule audit by category is planned for the failure analysis.
