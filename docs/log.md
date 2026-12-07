@@ -380,3 +380,22 @@ Pre-specified criterion (k = 20): MET. At k = 10 the FPs-passed interval now tou
 - Read the 18 sampled reasons; decide "we" or "I"; decide whether the repository will be public; confirm the Week 11 date; tell Dr. Maher about the labelled extension.
 - Check Fig. 1 and Fig. 2 against the text when you place them in the IEEE template (both are one column wide; the SVG files can be edited).
 - Before submission: read the published versions of [6], [11], [14] and [15]; renumber the references across all sections by order of first citation.
+
+## 2026-12-07 (later): first person singular, Week 11 date, Word file
+
+**Done**
+- The author asked for "I" ("yes, use I") and said the submission is tomorrow (2026-12-08, not about 2026-12-15 as assumed before). Sections II v3, III and IV now use "I" and "my" in the text (42 replacements; "we", "our" and "us" no longer appear outside the old log entries). One sentence was reworded by hand ("On the 2,714 cases I use, ..."). The author notes at the top of each file were rewritten for the new voice.
+- Re-checked after the change: Section IV 80 table rows verbatim and 0 unmatched numbers (265 seen); Section III 33 rows / 17 not verbatim and 11 unmatched design constants, the same as before the edit; numbering OK (Tables I to XI, Figs. 1 and 2 in order of first citation). The Section IV draft was regenerated from the template with `fill_tables.py`.
+- The author replied "i have read it" when asked to read the 18 sampled agent reasons and raised no change to "16 of 18". I took this to mean the sample; the reply could also have meant the draft. The sentence "I also read 18 dismissed-TP reasons ..." in Section IV is now in the author's own voice, so it must be true of the author. The note at the top of the Section IV template says so.
+- `scripts/make_docx.py` (new, Python standard library only; nothing was installed) builds `docs/paper/sections_II-IV.docx` from the three section files: A4, two columns, Times New Roman 10 pt, numbered headings (II, III, IV; A, B, ...), table captions above and figure captions below, the nine wide tables across both columns, Figs. 1 and 2 embedded, author notes removed, one reference list. The references are renumbered by first citation across II, III and IV (26 references, all cited; old to new: 3 to 1, 1 to 2, 4 to 3, ..., 2 to 13, 17-19 to 24-26). The `[TODO: link if made public]` placeholder in the Reproducibility paragraph is left in the text, highlighted yellow. Command: `python3 scripts/make_docx.py docs/paper/section2_related_work_v3.md docs/paper/section3_design_draft2.md docs/paper/section4_results_draft1.md --out docs/paper/sections_II-IV.docx`.
+- Checks on the Word file: the XSD validator of the docx skill passed; the text read back with macOS `textutil` has 9,580 words, the same as the markdown (0 differences in order); all 94 citation groups match the markdown through the reference TEXT (not the builder's map); first citations run 1 to 26 in order. A macOS QuickLook preview showed headings, tables, figures, lists and the reference list correctly, but QuickLook draws one column, so the two-column layout, the section breaks around wide tables and the page count were NOT checked here (Word is installed on this Mac but was not driven). Estimated length 12 to 14 pages in two columns (not measured).
+- Spelling is mixed UK and US in the text (labelled x14, favour, centre, analysed against analyzer, artifact, recognizes, summarizes, optimized). IEEE uses US spelling. Not changed.
+
+**Rules for the Abstract, Introduction and Conclusion (Week 13), replacing the "we" wording in the 2026-12-07 entry above**
+- Write in first person singular ("I", "my"). Say "in the literature I reviewed", never "first". Say "my comparison uses the OWASP alerts only".
+
+**Open for the author**
+- Open `docs/paper/sections_II-IV.docx` in Word and look at page 1, a page with a wide table and a page with a figure (columns and page count were not checked here).
+- Replace or delete the highlighted `[TODO: link if made public]` in Section III; tell Dr. Maher about the labelled extension; decide whether the repository will be public.
+- Check Fig. 1 and Fig. 2 against the text when placing them in the IEEE template (both are one column wide).
+- Before final submission: read the published versions of [6], [11], [14] and [15].
