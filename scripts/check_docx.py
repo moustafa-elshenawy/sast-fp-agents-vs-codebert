@@ -9,14 +9,23 @@ Text is read back with macOS textutil (a different parser from the builder).
    (the mapping is found by matching the reference TEXT, not by trusting the builder), and the first-citation
    order in the Word text is 1, 2, 3, ...
 3. Reference list: every markdown reference appears once, with the same text.
+With --auto-labels (the file was built with --template, so Word numbers "TABLE I.", "Fig. 1." and "[1]" itself,
+and textutil does not print those automatic numbers) the labels are taken out of the markdown side, the
+references are numbered by their position, and step 4 checks word/document.xml directly:
+4. The k-th table caption paragraph is the markdown's k-th table (so Word's automatic "TABLE <k>." equals the
+   markdown label), the same for figures; the k-th reference paragraph is reference k; heading counts and the
+   start number of the heading list are as expected.
 """
 import difflib
 import re
 import subprocess
 import sys
 
-docx = sys.argv[1]
-mds = sys.argv[2:]
+AUTO = "--auto-labels" in sys.argv
+_args = [a for a in sys.argv[1:] if a != "--auto-labels"]
+docx = _args[0]
+mds = _args[1:]
+ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"]
 
 
 def norm_chars(s):
@@ -38,6 +47,7 @@ def strip_md(s):
 
 # ---- markdown side
 md_body, md_refs = [], {}
+md_tables, md_figs, md_h1, md_h2 = [], [], [], []
 for path in mds:
     raw = open(path, encoding="utf-8").read()
     raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
@@ -50,6 +60,7 @@ for path in mds:
             in_refs = s[3:].lower().startswith("references")
             if not in_refs:
                 md_body.append(s[3:])
+                md_h1.append(s[3:])
             continue
         if in_refs:
             m = re.match(r"\[(\d+)\] (.*)", s)
@@ -61,9 +72,18 @@ for path in mds:
             continue
         if s.startswith("### "):
             s = s[4:]
+            md_h2.append(s)
         elif s.startswith("|"):
             s = " ".join(c.strip() for c in s.strip("|").split("|"))
         s = re.sub(r"^([-*]|\d+\.) ", "", s) if not s.startswith("**") and not re.match(r"\*[^*]", s) else s
+        m = re.match(r"TABLE ([IVX]+)\.\s+(.*)", s)
+        if m:
+            md_tables.append((m.group(1), m.group(2)))
+        m = re.match(r"Fig\. (\d+)\.\s+(.*)", s)
+        if m:
+            md_figs.append((int(m.group(1)), m.group(2)))
+        if AUTO:
+            s = re.sub(r"^(TABLE [IVX]+\.|Fig\. \d+\.)\s+", "", s)
         md_body.append(s)
 
 # ---- Word side
@@ -72,6 +92,10 @@ i = txt.rfind("\nReferences\n")
 body_txt, ref_txt = (txt[:i], txt[i + len("\nReferences\n"):]) if i >= 0 else (txt, "")
 if i < 0:
     print("!! no 'References' heading found in the Word text")
+if AUTO:                                      # title paragraph and author block are not in the markdown
+    _lines = body_txt.split("\n")
+    print("front matter (not in the markdown):", " | ".join(x[:70] for x in _lines[:2]))
+    body_txt = "\n".join(_lines[2:])
 
 CIT = re.compile(r"\[(\d+)\](?:(?:, | and |–)\[(\d+)\])*")
 
@@ -129,6 +153,8 @@ for line in ref_txt.split("\n"):
     m = re.match(r"\[(\d+)\]\s+(.*)", line)
     if m:
         wd_refs[int(m.group(1))] = m.group(2)
+if AUTO and not wd_refs:                      # automatic "[n]": the k-th non-empty line is reference k
+    wd_refs = {k + 1: line.strip() for k, line in enumerate(l for l in ref_txt.split("\n") if l.strip())}
 key = lambda s: " ".join(words(strip_md(s)))
 wd_by_text = {key(t): n for n, t in wd_refs.items()}
 mapping, missing = {}, []
@@ -158,3 +184,44 @@ for g in wd_groups:
             seen.add(n)
             order.append(n)
 print("first-citation order in Word text:", order == list(range(1, len(order) + 1)) and "1, 2, 3, ... in order" or order, f"({len(order)} distinct)")
+
+# 4. automatic numbering (only with --auto-labels): read word/document.xml directly
+if AUTO:
+    import zipfile
+    import xml.etree.ElementTree as ET
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    zf = zipfile.ZipFile(docx)
+    root = ET.fromstring(zf.read("word/document.xml"))
+
+    def styled(style):
+        out = []
+        for p in root.iter(W + "p"):
+            ps = p.find(W + "pPr/" + W + "pStyle")
+            if ps is not None and ps.get(W + "val") == style:
+                out.append("".join(t.text or "" for t in p.iter(W + "t")))
+        return out
+
+    def same_words(a, b):
+        return words(CIT.sub(" ", strip_md(a))) == words(CIT.sub(" ", strip_md(b)))
+
+    wd_tab, wd_fig, wd_ref = styled("tablehead"), styled("figurecaption"), styled("references")
+    ok_tab = (len(wd_tab) == len(md_tables) and [ROMAN[k + 1] for k in range(len(wd_tab))] == [r for r, _ in md_tables]
+              and all(same_words(a, t) for a, (_, t) in zip(wd_tab, md_tables)))
+    ok_fig = (len(wd_fig) == len(md_figs) and list(range(1, len(wd_fig) + 1)) == [n for n, _ in md_figs]
+              and all(same_words(a, t) for a, (_, t) in zip(wd_fig, md_figs)))
+    ok_ref = len(wd_ref) == len(md_refs) and sorted(wd_refs) == list(range(1, len(wd_ref) + 1))
+    h1, h2 = styled("Heading1"), styled("Heading2")
+    ok_h = (len(h1) == len(md_h1) and len(h2) == len(md_h2) and all(same_words(a, b) for a, b in zip(h1, md_h1))
+            and all(same_words(a, b) for a, b in zip(h2, md_h2)))
+    # first number of the heading list: the template's own list definition plus the start override
+    sty = zf.read("word/styles.xml").decode("utf-8")
+    num = zf.read("word/numbering.xml").decode("utf-8")
+    h1_num = re.search(r'w:styleId="Heading1".*?<w:numId w:val="(\d+)"', sty, re.S).group(1)
+    ov = re.search(rf'<w:num w:numId="{h1_num}"[^>]*>.*?<w:startOverride w:val="(\d+)"', num, re.S)
+    first = int(ov.group(1)) if ov else 1
+    heads = [ROMAN[first + k] for k in range(len(h1))]
+    print(f"automatic labels: tables {'I..' + ROMAN[len(wd_tab)] if ok_tab else 'MISMATCH'} (k-th caption = markdown k-th table), "
+          f"figures {'1..' + str(len(wd_fig)) if ok_fig else 'MISMATCH'}, references {'1..' + str(len(wd_ref)) if ok_ref else 'MISMATCH'}, "
+          f"headings {len(h1)} + {len(h2)} {'in order' if ok_h else 'MISMATCH'}; Word will number the main headings {', '.join(heads)}")
+    if not (ok_tab and ok_fig and ok_ref and ok_h):
+        sys.exit(1)

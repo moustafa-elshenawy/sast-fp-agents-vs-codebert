@@ -10,12 +10,20 @@ What it does
     below; wide tables run across both columns);
   * leaves "[TODO ...]" placeholders in the text, highlighted yellow, so an open decision cannot be missed.
 
-It is not the official IEEE template. If you are given that template, paste the text into it (the style names
-Heading 1, Heading 2, Body Text, Figure Caption, Table Head and References match the template's).
+Two modes
+  * without --template: a hand-built IEEE-style layout (own styles; kept as a fallback);
+  * with --template FILE.docx: the same text in the OFFICIAL IEEE conference template. The template's styles
+    (paper title, Author, Heading 1/2/5, Body Text, bullet list, table head, table col head, table copy,
+    figure caption, references) and numbering are copied from FILE.docx, and its page layout (A4, two columns,
+    margins) is used. Headings, "TABLE I.", "Fig. 1." and "[1]" are then numbered by Word itself, so they stay
+    right if you move things. The template file is not changed and is not stored in the repository. The
+    template guidance text and the sample copyright footer are not copied; the title and author block are
+    filled from --paper-title/--author/..., or marked with yellow [TODO ...] placeholders.
 
 Usage
   python3 scripts/make_docx.py docs/paper/section2_related_work_v3.md docs/paper/section3_design_draft2.md \
-      docs/paper/section4_results_draft1.md --out docs/paper/sections_II-IV.docx
+      docs/paper/section4_results_draft1.md --out docs/paper/sections_II-IV.docx \
+      --template "~/Desktop/Master/conference-template-a4 (1).docx"
 
 The first heading is numbered II because Section I (Introduction) is written later (Week 13); use --first-section 1
 to start at I. Image paths in the markdown are relative to the markdown file.
@@ -271,8 +279,12 @@ def rpr(fmt):
         p.append("<w:b/><w:bCs/>")
     if fmt.get("i"):
         p.append("<w:i/><w:iCs/>")
-    if fmt.get("code"):
+    if fmt.get("kern"):
+        p.append(f'<w:kern w:val="{fmt["kern"]}"/>')
+    size = fmt.get("size")
+    if fmt.get("code") and not size:
         size = fmt.get("base", 20) - (2 if fmt.get("base", 20) >= 20 else 1)
+    if size:
         p.append(f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>')
     if fmt.get("hl"):
         p.append(f'<w:highlight w:val="{fmt["hl"]}"/>')
@@ -357,7 +369,7 @@ def png_size(path):
     return struct.unpack(">II", head[16:24])
 
 
-def picture_paragraph(rid, doc_id, path, alt, width_twips):
+def picture_paragraph(rid, doc_id, path, alt, width_twips, style="Figure", ppr=""):
     w_px, h_px = png_size(path)
     cx = width_twips * EMU_PER_TWIP
     cy = round(cx * h_px / w_px)
@@ -373,7 +385,7 @@ def picture_paragraph(rid, doc_id, path, alt, width_twips):
         f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
         '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
         '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
-    return para(drawing, "Figure")
+    return para(drawing, style, ppr)
 
 
 # ----------------------------------------------------------------------------------------------- tables
@@ -470,36 +482,54 @@ def keep_flags(n, together):
     return [r < 2 or r in (n - 3, n - 2) for r in range(n)]
 
 
-def table_xml(rows, width, together=False):
+def table_xml(rows, width, together=False, tmpl=False):
+    """tmpl=False: booktabs-like look of the hand-built mode. tmpl=True: the look of the official template's sample
+    table (all grid lines 0.25 pt, header row in the "table col head" style, body cells in "table copy")."""
     widths = column_widths(rows, width)
     keep = keep_flags(len(rows), together)
     center = numeric_columns(rows)
     grid = "".join(f'<w:gridCol w:w="{w}"/>' for w in widths)
-    out = ['<w:tbl><w:tblPr>'
-           f'<w:tblW w:w="{width}" w:type="dxa"/><w:jc w:val="center"/>'
-           '<w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
-           '<w:left w:val="nil"/>'
-           '<w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
-           '<w:right w:val="nil"/>'
-           '<w:insideH w:val="single" w:sz="2" w:space="0" w:color="BFBFBF"/>'
-           '<w:insideV w:val="nil"/></w:tblBorders>'
-           '<w:tblLayout w:type="fixed"/>'
-           '<w:tblCellMar><w:top w:w="20" w:type="dxa"/><w:left w:w="70" w:type="dxa"/>'
-           '<w:bottom w:w="20" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar>'
-           f'</w:tblPr><w:tblGrid>{grid}</w:tblGrid>']
+    if tmpl:
+        sides = "".join(f'<w:{x} w:val="single" w:sz="2" w:space="0" w:color="auto"/>'
+                        for x in ("top", "left", "bottom", "right", "insideH", "insideV"))
+        tblpr = (f'<w:tblW w:w="{width}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>{sides}</w:tblBorders>'
+                 '<w:tblLayout w:type="fixed"/>'
+                 '<w:tblCellMar><w:top w:w="20" w:type="dxa"/><w:left w:w="70" w:type="dxa"/>'
+                 '<w:bottom w:w="20" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar>'
+                 '<w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" '
+                 'w:noHBand="0" w:noVBand="0"/>')
+    else:
+        tblpr = (f'<w:tblW w:w="{width}" w:type="dxa"/><w:jc w:val="center"/>'
+                 '<w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
+                 '<w:left w:val="nil"/>'
+                 '<w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/>'
+                 '<w:right w:val="nil"/>'
+                 '<w:insideH w:val="single" w:sz="2" w:space="0" w:color="BFBFBF"/>'
+                 '<w:insideV w:val="nil"/></w:tblBorders>'
+                 '<w:tblLayout w:type="fixed"/>'
+                 '<w:tblCellMar><w:top w:w="20" w:type="dxa"/><w:left w:w="70" w:type="dxa"/>'
+                 '<w:bottom w:w="20" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar>')
+    out = [f'<w:tbl><w:tblPr>{tblpr}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>']
     for ri, row in enumerate(rows):
         head = ri == 0
         out.append('<w:tr><w:trPr><w:cantSplit/>' + ('<w:tblHeader/>' if head else '') + '</w:trPr>')
         for j, cell in enumerate(row):
             tcpr = f'<w:tcW w:w="{widths[j]}" w:type="dxa"/>'
-            if head:
-                tcpr += ('<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>'
-                         '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/><w:vAlign w:val="center"/>')
-            jc = "center" if j in center else "left"
-            content = text_runs(cell, base=16, b=head)
-            out.append(f'<w:tc><w:tcPr>{tcpr}</w:tcPr>'
-                       + para(content, "TableCopy", ('<w:keepNext/>' if keep[ri] else '') + f'<w:jc w:val="{jc}"/>')
-                       + '</w:tc>')
+            kn = '<w:keepNext/>' if keep[ri] else ''
+            if tmpl:
+                tcpr += '<w:vAlign w:val="center"/>'
+                if head:                                   # centred by the style
+                    p = para(text_runs(cell, base=16), "tablecolhead", kn)
+                else:
+                    jc = "center" if j in center else "left"
+                    p = para(text_runs(cell, base=16), "tablecopy", kn + f'<w:jc w:val="{jc}"/>')
+            else:
+                if head:
+                    tcpr += ('<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>'
+                             '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/><w:vAlign w:val="center"/>')
+                jc = "center" if j in center else "left"
+                p = para(text_runs(cell, base=16, b=head), "TableCopy", kn + f'<w:jc w:val="{jc}"/>')
+            out.append(f'<w:tc><w:tcPr>{tcpr}</w:tcPr>{p}</w:tc>')
         out.append('</w:tr>')
     out.append('</w:tbl>')
     return "".join(out)
@@ -711,6 +741,259 @@ def package(document_xml, media, out_path, title):
             z.write(path, f"word/media/image{k}.png")
 
 
+# ----------------------------------------------------------------------------------------------- official IEEE template
+# Page layout of the official template (conference-template-a4.docx), in twips (1 pt = 20): A4, left/right 45.35 pt,
+# top 54 pt, bottom 72 pt, header/footer 36 pt, two columns 18 pt apart. The title block uses 44.65 pt sides.
+T_PAGE_W, T_PAGE_H = 11906, 16838
+T_SIDE_BODY, T_SIDE_TITLE = 907, 893
+T_TOP_BODY, T_BOTTOM = 1080, 1440
+T_GAP = 360
+T_TEXT_W = T_PAGE_W - 2 * T_SIDE_BODY               # 10092
+T_COL_W = (T_TEXT_W - T_GAP) // 2                   # 4866
+# kind -> (top margin, side margin, number of columns, column gap)
+T_SECTIONS = {"title": (540, T_SIDE_TITLE, 1, 720), "author": (450, T_SIDE_TITLE, 1, 720),
+              "body": (T_TOP_BODY, T_SIDE_BODY, 2, T_GAP), "wide": (T_TOP_BODY, T_SIDE_BODY, 1, 720)}
+
+# The project's working title (README of the repository); highlighted in the file until --paper-title is given.
+DEFAULT_TITLE = ("Agents or Fine-Tuned Encoders? A Controlled Comparison of LLM Agents and CodeBERT for SAST "
+                 "False-Positive Filtering")
+
+NEEDED_STYLES = ["papertitle", "Author", "Heading1", "Heading2", "Heading5", "BodyText", "bulletlist", "tablehead",
+                 "tablecolhead", "tablecopy", "figurecaption", "references"]
+
+# The official template is saved as "Strict" Office Open XML (other namespaces, units written as "11.40pt",
+# "start"/"end" instead of "left"/"right"). Word reads both; the validator and many tools read only Transitional.
+STRICT_NAMESPACES = [
+    ("http://purl.oclc.org/ooxml/wordprocessingml/main", "http://schemas.openxmlformats.org/wordprocessingml/2006/main"),
+    ("http://purl.oclc.org/ooxml/officeDocument/relationships", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"),
+    ("http://purl.oclc.org/ooxml/drawingml/main", "http://schemas.openxmlformats.org/drawingml/2006/main"),
+    ("http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing", "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"),
+    ("http://purl.oclc.org/ooxml/drawingml/picture", "http://schemas.openxmlformats.org/drawingml/2006/picture"),
+    ("http://purl.oclc.org/ooxml/officeDocument/math", "http://schemas.openxmlformats.org/officeDocument/2006/math"),
+    ("http://purl.oclc.org/ooxml/officeDocument/sharedTypes", "http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes"),
+]
+_TWIPS_PER = {"pt": 20.0, "mm": 1440 / 25.4, "cm": 1440 / 2.54, "in": 1440.0, "pc": 240.0, "pi": 240.0}
+
+
+def strict_to_transitional(xml):
+    """Text-level conversion of a styles or numbering part from Strict to Transitional OOXML (checked afterwards)."""
+    s = xml
+    for strict, trans in STRICT_NAMESPACES:
+        s = s.replace(strict, trans)
+    s = s.replace(' w:conformance="strict"', "")
+    s = re.sub(r'(\sw:[A-Za-z]+=")(-?\d+(?:\.\d+)?)(pt|mm|cm|in|pc|pi)"',
+               lambda m: f'{m.group(1)}{int(float(m.group(2)) * _TWIPS_PER[m.group(3)] + (0.5 if float(m.group(2)) >= 0 else -0.5))}"',
+               s)
+    s = re.sub(r"<w:ind\b[^>]*>",
+               lambda m: m.group(0).replace(" w:start=", " w:left=").replace(" w:end=", " w:right="), s)
+    s = re.sub(r'<w:(start|end)( w:w="-?\d+" w:type="dxa"/>)',
+               lambda m: f'<w:{"left" if m.group(1) == "start" else "right"}{m.group(2)}', s)
+    s = re.sub(r'(<w:(?:jc|lvlJc|tab)\b[^>]*?\sw:val=")(start|end)"',
+               lambda m: f'{m.group(1)}{"left" if m.group(2) == "start" else "right"}"', s)
+    s = re.sub(r'(<w:w w:val="\d+)%"', r'\1"', s)
+    left = re.findall(r'\sw:[A-Za-z]+="-?\d+(?:\.\d+)?(?:pt|mm|cm|in|pc|pi|%)"', s) + re.findall(r"purl\.oclc\.org", s)
+    if left:
+        raise SystemExit(f"Strict-to-Transitional conversion left {len(left)} unconverted values, e.g. {left[:3]}")
+    return s
+
+
+def load_template(path, first_section):
+    """Styles and numbering of the official template, converted, plus a numbered-list definition for the text."""
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise SystemExit(f"template not found: {path}")
+    with zipfile.ZipFile(path) as z:
+        styles = strict_to_transitional(z.read("word/styles.xml").decode("utf-8"))
+        numbering = strict_to_transitional(z.read("word/numbering.xml").decode("utf-8"))
+    missing = [x for x in NEEDED_STYLES if f'w:styleId="{x}"' not in styles]
+    if missing:
+        raise SystemExit(f"{path.name} lacks the styles {missing}; this builder expects the IEEE conference template")
+    h1 = re.search(r'<w:style [^>]*w:styleId="Heading1".*?</w:style>', styles, re.S).group(0)
+    heading_num = re.search(r'<w:numId w:val="(\d+)"', h1).group(1)
+    if first_section != 1:                           # "Start at" for the heading numbering: first heading is II
+        pat = re.compile(rf'(<w:num w:numId="{heading_num}"[^>]*><w:abstractNumId w:val="\d+"/>)(</w:num>)')
+        if not pat.search(numbering):
+            raise SystemExit("heading list of the template not found in numbering.xml")
+        numbering = pat.sub(rf'\1<w:lvlOverride w:ilvl="0"><w:startOverride w:val="{first_section}"/></w:lvlOverride>\2',
+                            numbering, count=1)
+    a_id = max(int(x) for x in re.findall(r'<w:abstractNum w:abstractNumId="(\d+)"', numbering)) + 1
+    n_id = max(int(x) for x in re.findall(r'<w:num w:numId="(\d+)"', numbering)) + 1
+    abstract = (f'<w:abstractNum w:abstractNumId="{a_id}"><w:multiLevelType w:val="singleLevel"/>'
+                '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/>'
+                '<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="576" w:hanging="288"/></w:pPr></w:lvl></w:abstractNum>')
+    at = numbering.index("<w:num ")
+    numbering = numbering[:at] + abstract + numbering[at:]
+    numbering = numbering.replace("</w:numbering>", f'<w:num w:numId="{n_id}"><w:abstractNumId w:val="{a_id}"/></w:num></w:numbering>')
+    return {"styles": styles, "numbering": numbering, "ol_num": n_id}
+
+
+def ieee_sectpr(kind):
+    top, side, ncols, gap = T_SECTIONS[kind]
+    cols = f'<w:cols w:num="2" w:space="{gap}"/>' if ncols == 2 else f'<w:cols w:space="{gap}"/>'
+    return ('<w:sectPr>' + ('' if kind == "title" else '<w:type w:val="continuous"/>')
+            + f'<w:pgSz w:w="{T_PAGE_W}" w:h="{T_PAGE_H}" w:code="9"/>'
+            f'<w:pgMar w:top="{top}" w:right="{side}" w:bottom="{T_BOTTOM}" w:left="{side}" '
+            'w:header="720" w:footer="720" w:gutter="0"/>'
+            f'{cols}<w:docGrid w:linePitch="360"/></w:sectPr>')
+
+
+def ieee_section_break(kind, gap=20):
+    """An empty paragraph that carries the section properties of the section that ends here.
+    Its exact height (twips; 20 = one point) is the space left below a wide table that has no note under it."""
+    return (f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{gap}" w:lineRule="exact"/>'
+            '<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr>' + ieee_sectpr(kind) + '</w:pPr></w:p>')
+
+
+def ieee_front_matter(args):
+    """Paper title and one author, in the template's title and author sections (one author = one column).
+    Anything not given on the command line becomes a yellow [TODO ...] placeholder."""
+    if args.paper_title:
+        title = text_runs(args.paper_title, base=48, kern=48)
+    else:                                            # the repository's working title, highlighted until confirmed
+        title = text_runs(DEFAULT_TITLE, base=48, kern=48, hl="yellow")
+    title_p = ('<w:p><w:pPr><w:pStyle w:val="papertitle"/>'
+               '<w:spacing w:before="100" w:beforeAutospacing="1" w:after="100" w:afterAutospacing="1"/>'
+               '<w:rPr><w:kern w:val="48"/></w:rPr>' + ieee_sectpr("title") + '</w:pPr>' + title + '</w:p>')
+    lines = [(args.author or "[TODO: author name]", False),
+             (args.department or "[TODO: department]", True),
+             (args.organization or "[TODO: organization]", True),
+             (args.place or "[TODO: city, country]", False),
+             (args.email or "[TODO: email address]", False)]
+    br = '<w:r><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:br/></w:r>'
+    author = br.join(text_runs(t, base=18, size=18, i=it) for t, it in lines)
+    author_p = ('<w:p><w:pPr><w:pStyle w:val="Author"/><w:spacing w:before="100" w:beforeAutospacing="1" w:after="240"/>'
+                '<w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr>' + ieee_sectpr("author") + '</w:pPr>'
+                + author + '</w:p>')
+    return title_p + author_p
+
+
+def check_label_order(blocks):
+    """Word numbers "TABLE I." and "Fig. 1." by position, so the numbers in the markdown must be in document order."""
+    tables = [b["roman"] for b in blocks if b["t"] == "tgroup"]
+    if tables != ROMAN[1:len(tables) + 1]:
+        raise SystemExit(f"table captions are {tables} in document order; the template numbers them I, II, III ... "
+                         "automatically, so the order in the markdown must be I, II, III ...")
+    figs = [b["n"] for b in blocks if b["t"] == "fcap"]
+    if figs != list(range(1, len(figs) + 1)):
+        raise SystemExit(f"figure captions are {figs} in document order; they must be 1, 2, 3 ...")
+
+
+def build_body_ieee(blocks, refs_new, args, ol_num):
+    body, media, doc_id = [ieee_front_matter(args)], [], 0
+    for b in blocks:
+        t = b["t"]
+        if t == "h1":
+            body.append(para(text_runs(b["text"]), "Heading1"))
+        elif t == "h2":
+            body.append(para(text_runs(b["text"]), "Heading2"))
+        elif t == "p":
+            body.append(para(text_runs(b["text"]), "BodyText"))
+        elif t == "ul":
+            body.append(para(text_runs(b["text"]), "bulletlist"))
+        elif t == "ol":
+            body.append(para(text_runs(b["text"]), "BodyText",
+                             f'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="{ol_num}"/></w:numPr>'
+                             '<w:ind w:left="576" w:hanging="288"/>'))
+        elif t == "image":
+            doc_id += 1
+            rid = f"rIdImg{doc_id}"
+            media.append((rid, b["path"]))
+            body.append(picture_paragraph(rid, doc_id, b["path"], b["alt"], T_COL_W - 120, style=None,
+                                          ppr='<w:keepNext/><w:spacing w:before="80" w:after="0"/>'))
+        elif t == "fcap":                            # "Fig. N." is the style's automatic number
+            body.append(para(text_runs(b["text"], base=16), "figurecaption"))
+        elif t == "tgroup":                          # "TABLE I." is the style's automatic number
+            wide = is_wide(b["rows"])
+            head = para(text_runs(b["title"], base=16), "tablehead", "<w:keepNext/>")
+            tbl = table_xml(b["rows"], T_TEXT_W if wide else T_COL_W, together=not wide, tmpl=True)
+            notes = [para(text_runs(n, base=16), "tablecopy", '<w:spacing w:before="60" w:after="120"/>') for n in b["notes"]]
+            if wide:
+                # a note under the table already leaves 6 pt (space after); without one, leave 6 pt here
+                body += [ieee_section_break("body"), head, tbl, *notes, ieee_section_break("wide", 20 if notes else 120)]
+            else:
+                body += [head, tbl] + (notes or [para("", "tablecopy", '<w:spacing w:before="0" w:after="60"/>')])
+        else:
+            raise SystemExit(f"unknown block type {t}")
+    body.append(para(text_runs("References"), "Heading5", "<w:keepNext/>"))
+    nums = sorted(refs_new)
+    if nums != list(range(1, len(nums) + 1)):
+        raise SystemExit("reference numbers are not 1..N; the template numbers the list automatically")
+    for n in nums:                                   # "[n]" is the style's automatic number
+        body.append(para(text_runs(refs_new[n], base=16), "references"))
+    return "".join(body), media
+
+
+def ieee_settings():
+    ms = "http://schemas.microsoft.com/office/word"
+    compat = "".join(f'<w:compatSetting w:name="{n}" w:uri="{ms}" w:val="{v}"/>' for n, v in (
+        ("compatibilityMode", 15), ("overrideTableStyleFontSizeAndJustification", 1), ("enableOpenTypeFeatures", 1),
+        ("doNotFlipMirrorIndents", 1), ("differentiateMultirowTableHeaders", 1), ("useWord2013TrackBottomHyphenation", 1)))
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            f'<w:settings {NS}><w:zoom w:percent="100"/><w:defaultTabStop w:val="720"/><w:doNotHyphenateCaps/>'
+            '<w:characterSpacingControl w:val="doNotCompress"/>'
+            f'<w:compat>{compat}</w:compat><w:themeFontLang w:val="en-US"/>'
+            '<w:decimalSymbol w:val="."/><w:listSeparator w:val=","/></w:settings>')
+
+
+def package_ieee(document_xml, media, out_path, title, tmpl):
+    """Same package as package(), but with the template's styles and numbering and without a footer."""
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ct = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        f'<Override PartName="/word/document.xml" ContentType="{ct}.document.main+xml"/>'
+        f'<Override PartName="/word/styles.xml" ContentType="{ct}.styles+xml"/>'
+        f'<Override PartName="/word/numbering.xml" ContentType="{ct}.numbering+xml"/>'
+        f'<Override PartName="/word/settings.xml" ContentType="{ct}.settings+xml"/>'
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+        '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
+        '</Types>')
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
+        '</Relationships>')
+    base = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    rels = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+            f'<Relationship Id="rIdStyles" Type="{base}/styles" Target="styles.xml"/>',
+            f'<Relationship Id="rIdNumbering" Type="{base}/numbering" Target="numbering.xml"/>',
+            f'<Relationship Id="rIdSettings" Type="{base}/settings" Target="settings.xml"/>']
+    for k, (rid, _) in enumerate(media, 1):
+        rels.append(f'<Relationship Id="{rid}" Type="{base}/image" Target="media/image{k}.png"/>')
+    rels.append('</Relationships>')
+    core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
+            'xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            f'<dc:title>{escape(title)}</dc:title>'
+            f'<dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created>'
+            f'<dcterms:modified xsi:type="dcterms:W3CDTF">{now}</dcterms:modified></cp:coreProperties>')
+    app = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+           '<Application>scripts/make_docx.py (IEEE conference template styles)</Application></Properties>')
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types)
+        z.writestr("_rels/.rels", root_rels)
+        z.writestr("word/document.xml", document_xml)
+        z.writestr("word/_rels/document.xml.rels", "".join(rels))
+        z.writestr("word/styles.xml", tmpl["styles"])
+        z.writestr("word/numbering.xml", tmpl["numbering"])
+        z.writestr("word/settings.xml", ieee_settings())
+        z.writestr("docProps/core.xml", core)
+        z.writestr("docProps/app.xml", app)
+        for k, (_, path) in enumerate(media, 1):
+            z.write(path, f"word/media/image{k}.png")
+
+
 # ----------------------------------------------------------------------------------------------- main
 def main():
     global ARGS_FIRST_SECTION
@@ -718,8 +1001,15 @@ def main():
     ap.add_argument("sections", nargs="+", help="markdown section files, in paper order")
     ap.add_argument("--out", required=True)
     ap.add_argument("--first-section", type=int, default=2, help="number of the first section heading (default 2 = II)")
-    ap.add_argument("--title", default="Sections II-IV (draft)")
+    ap.add_argument("--title", default="Sections II-IV (draft)", help="document title in the file properties (hand-built mode)")
     ap.add_argument("--blocks", help="debug: keep only blocks START:END (after table grouping)")
+    ap.add_argument("--template", help="the official IEEE conference template (.docx): build in its styles and page layout")
+    ap.add_argument("--paper-title", help="template mode: paper title (default: the repository's working title, highlighted)")
+    ap.add_argument("--author", help="template mode: author name (default: highlighted placeholder)")
+    ap.add_argument("--department", help="template mode: department")
+    ap.add_argument("--organization", help="template mode: organization")
+    ap.add_argument("--place", help="template mode: city, country")
+    ap.add_argument("--email", help="template mode: e-mail address")
     args = ap.parse_args()
     ARGS_FIRST_SECTION = args.first_section
 
@@ -743,10 +1033,19 @@ def main():
     for old in uncited:                                   # never drop a reference silently
         refs_new[len(refs_new) + 1] = old_refs[old]
 
-    body, media = build_body(blocks, refs_new, args.first_section)
-    document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                f'<w:document {NS}><w:body>{body}{sectpr(2)}</w:body></w:document>')
-    package(document, media, args.out, args.title)
+    if args.template:
+        tmpl = load_template(args.template, args.first_section)
+        if not args.blocks:
+            check_label_order(blocks)
+        body, media = build_body_ieee(blocks, refs_new, args, tmpl["ol_num"])
+        document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    f'<w:document {NS}><w:body>{body}{ieee_sectpr("body")}</w:body></w:document>')
+        package_ieee(document, media, args.out, plain(args.paper_title or DEFAULT_TITLE), tmpl)
+    else:
+        body, media = build_body(blocks, refs_new, args.first_section)
+        document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    f'<w:document {NS}><w:body>{body}{sectpr(2)}</w:body></w:document>')
+        package(document, media, args.out, args.title)
 
     n = {k: sum(1 for b in blocks if b["t"] == k) for k in ("h1", "h2", "p", "ul", "ol", "image", "tgroup")}
     print(f"wrote {args.out}: {n}")
@@ -758,6 +1057,14 @@ def main():
     todo = sum(len(re.findall(r"\[TODO[^\]]*\]", b.get("text", ""))) for b in blocks)
     if todo:
         print(f"placeholders left in the text (highlighted yellow): {todo}")
+    if args.template:
+        front = {"paper title": args.paper_title, "author name": args.author, "department": args.department,
+                 "organization": args.organization, "city, country": args.place, "e-mail": args.email}
+        open_fields = [k for k, v in front.items() if not v]
+        print("title block: " + (f"still to fill in (yellow): {', '.join(open_fields)}" if open_fields else "complete"))
+        print(f"template: {Path(args.template).expanduser().name}; headings start at {ROMAN[args.first_section]}; "
+              f"tables I-{ROMAN[len([b for b in blocks if b['t'] == 'tgroup'])]} and Fig. 1-"
+              f"{len([b for b in blocks if b['t'] == 'fcap'])} are numbered by Word")
 
 
 if __name__ == "__main__":

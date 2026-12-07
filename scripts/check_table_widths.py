@@ -4,7 +4,8 @@
 For every table cell: width of its longest unbreakable word (real glyph advances from the
 Times New Roman / Courier New files) + the cell margins, compared with the column width.
 If the word is wider than the cell, Word has to break it in the middle ("Agen t*").
-Reads only word/document.xml; does not trust the builder's own width estimate.
+Reads word/document.xml and word/styles.xml (bold and size can come from the paragraph style, as in the
+official IEEE template's "table col head" style); does not trust the builder's own width estimate.
 usage: python3 -I scripts/check_table_widths.py docs/paper/sections_II-IV.docx [--fonts word|system]
 """
 import re
@@ -16,7 +17,7 @@ import xml.etree.ElementTree as ET
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SYS = "/System/Library/Fonts/Supplemental/"
 WORD = "/Applications/Microsoft Word.app/Contents/Resources/DFonts/"
-CELL_MARGIN = 140                   # tblCellMar left 70 + right 70 (twips)
+CELL_MARGIN = 140                   # default if a table has no tblCellMar: left 70 + right 70 (twips)
 
 
 class Font:
@@ -81,25 +82,72 @@ def load_fonts(base):
     return {k: Font(base + v) for k, v in names.items()}
 
 
-def cell_chars(tc):
-    """[(char, bold, mono, size_pt)] for the text of a cell."""
-    out = []
-    for r in tc.iter(W + "r"):
-        rp = r.find(W + "rPr")
-        bold = mono = False
-        size = 8.0
+def load_styles(zf):
+    """styleId -> (bold, size_pt, basedOn); None where the style does not say."""
+    out = {}
+    for st in ET.fromstring(zf.read("word/styles.xml")).iter(W + "style"):
+        rp = st.find(W + "rPr")
+        bold = size = None
         if rp is not None:
             b = rp.find(W + "b")
-            bold = b is not None and b.get(W + "val") not in ("0", "false")
-            f = rp.find(W + "rFonts")
-            mono = f is not None and "Courier" in (f.get(W + "ascii") or "")
+            if b is not None:
+                bold = b.get(W + "val") not in ("0", "false")
             sz = rp.find(W + "sz")
             if sz is not None:
                 size = int(sz.get(W + "val")) / 2
-        for t in r.iter(W + "t"):
-            for ch in (t.text or ""):
-                out.append((ch, bold, mono, size))
+        based = st.find(W + "basedOn")
+        out[st.get(W + "styleId")] = (bold, size, based.get(W + "val") if based is not None else None)
     return out
+
+
+def style_props(styles, sid):
+    """(bold, size_pt or None) of a paragraph style, following basedOn (the derived style wins)."""
+    chain = []
+    while sid in styles and sid not in chain:
+        chain.append(sid)
+        sid = styles[sid][2]
+    bold, size = False, None
+    for s_ in reversed(chain):
+        if styles[s_][0] is not None:
+            bold = styles[s_][0]
+        if styles[s_][1] is not None:
+            size = styles[s_][1]
+    return bold, size
+
+
+def cell_chars(tc, styles):
+    """[(char, bold, mono, size_pt)] for the text of a cell."""
+    out = []
+    for p in tc.iter(W + "p"):
+        ps = p.find(W + "pPr/" + W + "pStyle")
+        sbold, ssize = style_props(styles, ps.get(W + "val")) if ps is not None else (False, None)
+        for r in p.iter(W + "r"):
+            rp = r.find(W + "rPr")
+            bold, mono, size = sbold, False, ssize or 8.0
+            if rp is not None:
+                b = rp.find(W + "b")
+                if b is not None:
+                    bold = b.get(W + "val") not in ("0", "false")
+                f = rp.find(W + "rFonts")
+                mono = f is not None and "Courier" in (f.get(W + "ascii") or "")
+                sz = rp.find(W + "sz")
+                if sz is not None:
+                    size = int(sz.get(W + "val")) / 2
+            for t in r.iter(W + "t"):
+                for ch in (t.text or ""):
+                    out.append((ch, bold, mono, size))
+    return out
+
+
+def cell_margin(tbl):
+    """Left + right cell margin of a table in twips (its own tblCellMar, else CELL_MARGIN)."""
+    mar = tbl.find(W + "tblPr/" + W + "tblCellMar")
+    if mar is None:
+        return CELL_MARGIN
+    l, r = mar.find(W + "left"), mar.find(W + "right")
+    if l is None or r is None:
+        return CELL_MARGIN
+    return int(l.get(W + "w")) + int(r.get(W + "w"))
 
 
 def words_of(chars):
@@ -120,29 +168,32 @@ def main():
     path = sys.argv[1]
     base = WORD if "--fonts" in sys.argv and sys.argv[sys.argv.index("--fonts") + 1] == "word" else SYS
     fonts = load_fonts(base)
-    root = ET.fromstring(zipfile.ZipFile(path).read("word/document.xml"))
+    zf = zipfile.ZipFile(path)
+    root = ET.fromstring(zf.read("word/document.xml"))
+    styles = load_styles(zf)
     tables = list(root.iter(W + "tbl"))
     problems = tight = 0
     print(f"fonts from {base}")
     for ti, tbl in enumerate(tables, 1):
         grid = [int(g.get(W + "w")) for g in tbl.find(W + "tblGrid")]
         rows = tbl.findall(W + "tr")
+        margin = cell_margin(tbl)
         worst = None
         for ri, tr in enumerate(rows):
             for ci, tc in enumerate(tr.findall(W + "tc")):
-                chars = cell_chars(tc)
+                chars = cell_chars(tc, styles)
                 for wd in words_of(chars):
                     wpx = sum(fonts[("cour" if m else "tnr", b)].width(ch, s) for ch, b, m, s in wd)
-                    slack = grid[ci] - CELL_MARGIN - wpx
+                    slack = grid[ci] - margin - wpx
                     word = "".join(c[0] for c in wd)
                     if worst is None or slack < worst[0]:
                         worst = (slack, ri, ci, word, wpx)
                     if slack < 0:
                         problems += 1
-                        print(f"  !! table {ti} row {ri} col {ci}: '{word}' needs {wpx:.0f} twips, cell has {grid[ci] - CELL_MARGIN}")
+                        print(f"  !! table {ti} row {ri} col {ci}: '{word}' needs {wpx:.0f} twips, cell has {grid[ci] - margin}")
                     elif slack < 40:
                         tight += 1
-        head = " | ".join("".join(c[0] for c in cell_chars(tc)) for tc in rows[0].findall(W + "tc"))
+        head = " | ".join("".join(c[0] for c in cell_chars(tc, styles)) for tc in rows[0].findall(W + "tc"))
         s, ri, ci, word, wpx = worst
         print(f"table {ti:2d}: {len(rows):2d} rows x {len(grid)} cols, width {sum(grid)}; tightest word '{word}' "
               f"(row {ri}, col {ci}) has {s:.0f} twips to spare  [{head[:70]}]")
