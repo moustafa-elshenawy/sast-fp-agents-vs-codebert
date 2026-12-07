@@ -29,7 +29,7 @@ Notes for the author (delete before moving into Word):
 
 The study is a controlled comparison on fixed alerts. The alerts, ground-truth labels and agent verdicts come from the released artifact of Xiong and Zhang [1], [2]; the agent is not re-run. I add one planned arm: a CodeBERT model [17], fine-tuned to decide, from a scanner alert and its code, whether the alert is a true positive (TP) or a false positive (FP). The OWASP Benchmark is a synthetic suite of deliberately constructed test cases [3], so a model may score well by learning regularities of the suite itself, not by understanding the code. The design therefore also includes shortcut baselines that do not read code as a program, two single-input controls, and an evaluation split that holds out whole vulnerability categories.
 
-The planned comparison was fixed before any CodeBERT result was seen. It did not favour the fine-tuned model (Section IV). I then added analyses to find out why, and to test whether a cheap model can complement the agent. These extensions were designed after seeing results, so they are labelled *post-hoc* wherever they appear and never replace the planned comparison. Table II lists every arm and its status. Fig. 1 shows the pipeline.
+The planned comparison was fixed before any CodeBERT result was seen. It did not favor the fine-tuned model (Section IV). I then added analyses to find out why, and to test whether a cheap model can complement the agent. These extensions were designed after seeing results, so they are labeled *post-hoc* wherever they appear and never replace the planned comparison. Table II lists every arm and its status. Fig. 1 shows the pipeline.
 
 ![Fig. 1](figures/fig1_pipeline.png)
 
@@ -43,7 +43,7 @@ TABLE II. ARMS COMPARED, WHAT THEY READ AND THEIR STATUS
 | CodeBERT: alert + code, code only, alert only | masked alert text and/or code, at most 512 tokens | other ten categories | P1; P2 | P1 planned; P2 post-hoc |
 | Logistic regression (five feature sets), gradient boosting | word tokens of the masked alert text and code window | other ten categories | P1; nested T77 and TAG (gradient boosting) | baselines planned; nested rules post-hoc |
 | Hybrid: agent + gradient boosting | agent verdict and confidence, gradient-boosting score | other ten categories (stacker) | nested T77 and TAG | post-hoc |
-| Pilot routing | per category, chooses agent, gradient boosting or hybrid | k labelled cases of the new category | inherited from the chosen arm | post-hoc |
+| Pilot routing | per category, chooses agent, gradient boosting or hybrid | k labeled cases of the new category | inherited from the chosen arm | post-hoc |
 
 ### Data and Unit of Analysis
 
@@ -76,7 +76,7 @@ OWASP Benchmark files carry information that reveals the answer without any code
 
 For each case, findings are grouped by (tool, rule, message) into lines of the form `tool | rule | message | lines`, at most 12 per case. Two code views are stored: the whole masked file, and a *window* made of each flagged line with four lines of context on each side (narrowed to two, one and then zero lines if the window would exceed 70 lines).
 
-CodeBERT accepts at most 512 tokens. Measured with its tokenizer, the median alert-plus-window input has 1,057 tokens and 87.5% of cases exceed 512, more often for TP cases (92.9%) than for FP cases (81.6%). Cutting at 512 would therefore remove content from TP cases more often, and the amount removed could itself leak the label. I build each input under fixed token budgets, always checked with the real tokenizer on the final text. The *alert part* (120 tokens) has a header with the tools and the number of findings, then one line per (tool, rule) group with the message cut to 10 words and repeats merged with a count; whole lines are dropped from the end until it fits. The *code part* (370 tokens) is built from the whole masked file: flagged lines first, then their neighbours, widening one line at a time, with the largest set that fits found by binary search; indentation is removed and skipped regions are marked `// ...`. The two parts are passed as a text pair. No case then exceeds 512 tokens.
+CodeBERT accepts at most 512 tokens. Measured with its tokenizer, the median alert-plus-window input has 1,057 tokens and 87.5% of cases exceed 512, more often for TP cases (92.9%) than for FP cases (81.6%). Cutting at 512 would therefore remove content from TP cases more often, and the amount removed could itself leak the label. I build each input under fixed token budgets, always checked with the real tokenizer on the final text. The *alert part* (120 tokens) has a header with the tools and the number of findings, then one line per (tool, rule) group with the message cut to 10 words and repeats merged with a count; whole lines are dropped from the end until it fits. The *code part* (370 tokens) is built from the whole masked file: flagged lines first, then their neighbors, widening one line at a time, with the largest set that fits found by binary search; indentation is removed and skipped regions are marked `// ...`. The two parts are passed as a text pair. No case then exceeds 512 tokens.
 
 Some asymmetry remains and I report it. Some alert lines are dropped in 65.7% of TP cases and 32.9% of FP cases, and at least one flagged line is lost in 3.3% of TP and 1.3% of FP cases. The two single-input controls below address this.
 
@@ -139,7 +139,7 @@ I report AUC, TPs kept (the share of TP cases at or above the threshold, real vu
 The two arms differ in ways the design cannot remove, and every table that sets them side by side states this.
 
 - **Input.** The agent sees the unmasked file and the raw findings of all four tools, and can browse the repository. In all 2,714 task files the package name (`org.owasp.benchmark.testcode`) and the servlet path naming the category are visible. My models see a masked, token-limited view.
-- **Training.** The agent uses no training labels. The other arms learn from labelled cases of ten categories, and pilot routing also uses labelled cases of the new one.
+- **Training.** The agent uses no training labels. The other arms learn from labeled cases of ten categories, and pilot routing also uses labeled cases of the new one.
 - **Verdict.** The agent is asked for one verdict on "one or more SAST findings" per case, with a rule to be conservative about TP, and returns TP or FP for every case (none UNKNOWN). The ground-truth label belongs to the case, that is, to the weakness the test case was written to contain. The other arms are trained on that case-level label directly.
 - **Cost.** From the saved runs, the agent used on average 10.5 model calls and 132,888 input tokens per case, $0.154 (median $0.136) per case and $418 for the 2,714 cases, as logged by SWE-agent. CodeBERT fine-tuning took about 29 hours of laptop time; the nested gradient-boosting and stacker evaluation took 188 seconds. Inference time of the fine-tuned model was not measured.
 

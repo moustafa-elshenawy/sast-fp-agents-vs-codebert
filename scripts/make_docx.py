@@ -323,7 +323,8 @@ def text_runs(text, base=20, **extra):
 
 
 def plain(text):
-    return re.sub(r"[`*]", "", text)
+    """The text as it will look: markdown markers removed, a lone literal asterisk kept."""
+    return INLINE.sub(lambda m: m.group(1) or m.group(2) or m.group(3) or m.group(4) or "", text)
 
 
 # ----------------------------------------------------------------------------------------------- paragraphs
@@ -385,15 +386,56 @@ def is_wide(rows):
     return ncols >= 3 and total > 50
 
 
+_UP = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", [.72, .67, .67, .72, .61, .56, .72, .72, .33, .39, .72, .61, .89, .72, .72, .56, .72,
+                                              .67, .56, .61, .72, .72, .94, .72, .72, .61]))
+_LO = dict(zip("abcdefghijklmnopqrstuvwxyz", [.44, .5, .44, .5, .44, .33, .5, .5, .28, .28, .5, .28, .78, .5, .5, .5, .5, .33, .39,
+                                              .28, .5, .5, .72, .5, .5, .44]))
+
+
+def text_twips(s, bold=False, size_pt=8):
+    """Approximate width of a string in Times New Roman, in twips."""
+    em = 0.0
+    for ch in s:
+        if ch in _UP:
+            em += _UP[ch]
+        elif ch in _LO:
+            em += _LO[ch]
+        elif ch.isdigit():
+            em += .5
+        elif ch in " .,":
+            em += .25
+        elif ch in ":;/":
+            em += .28
+        elif ch in "()[]-−–":
+            em += .33
+        elif ch == "%":
+            em += .83
+        elif ch in "+=<>":
+            em += .56
+        else:
+            em += .5
+    return em * size_pt * 20 * (1.07 if bold else 1.0)
+
+
+def cell_widths(raw, bold):
+    """(width of the whole text on one line, width of its longest word) in twips."""
+    t = plain(raw)
+    if "`" in raw:                                   # code font: Courier is 0.6 em wide, 7.5 pt here
+        return len(t) * 90, max((len(w) for w in t.split()), default=0) * 90
+    return text_twips(t, bold), max((text_twips(w, bold) for w in t.split()), default=0)
+
+
 def column_widths(rows, width):
     ncols = len(rows[0])
-    unit, pad = 75, 150
+    pad = 200                                        # cell margins (140) and a little safety
     want, least = [], []
     for j in range(ncols):
-        texts = [plain(r[j]) for r in rows]
-        longest = max((len(w) for t in texts for w in t.split()), default=1)
-        want.append(min(max(len(t) for t in texts), 40) * unit + pad)
-        least.append(longest * unit + pad)
+        need = low = 0
+        for ri, r in enumerate(rows):
+            a, b = cell_widths(r[j], bold=ri == 0)
+            need, low = max(need, a), max(low, b)
+        want.append(int(min(need, 3200)) + pad)
+        least.append(int(low) + pad)
     if sum(want) <= width:
         scale = width / sum(want)
         widths = [int(w * scale) for w in want]
@@ -420,8 +462,17 @@ def numeric_columns(rows):
     return cols
 
 
-def table_xml(rows, width):
+def keep_flags(n, together):
+    """Rows that stay on the same page as the row below. Small tables stay whole; long ones keep
+    the header with two data rows and the last three rows together."""
+    if together or n <= 6:
+        return [r < n - 1 for r in range(n)]
+    return [r < 2 or r in (n - 3, n - 2) for r in range(n)]
+
+
+def table_xml(rows, width, together=False):
     widths = column_widths(rows, width)
+    keep = keep_flags(len(rows), together)
     center = numeric_columns(rows)
     grid = "".join(f'<w:gridCol w:w="{w}"/>' for w in widths)
     out = ['<w:tbl><w:tblPr>'
@@ -447,7 +498,7 @@ def table_xml(rows, width):
             jc = "center" if j in center else "left"
             content = text_runs(cell, base=16, b=head)
             out.append(f'<w:tc><w:tcPr>{tcpr}</w:tcPr>'
-                       + para(content, "TableCopy", f'<w:keepNext/><w:jc w:val="{jc}"/>' if head else f'<w:jc w:val="{jc}"/>')
+                       + para(content, "TableCopy", ('<w:keepNext/>' if keep[ri] else '') + f'<w:jc w:val="{jc}"/>')
                        + '</w:tc>')
         out.append('</w:tr>')
     out.append('</w:tbl>')
@@ -481,7 +532,7 @@ def build_body(blocks, refs_new, first_section):
             wide = is_wide(b["rows"])
             head = [para(text_runs(f"TABLE {b['roman']}", base=16), "TableHead"),
                     para(text_runs(b["title"], base=16), "TableHead", '<w:spacing w:before="0" w:after="60"/>')]
-            tbl = table_xml(b["rows"], TEXT_W if wide else COL_W)
+            tbl = table_xml(b["rows"], TEXT_W if wide else COL_W, together=not wide)
             notes = [para(text_runs(n, base=16), "TableNote") for n in b["notes"]]
             if wide:
                 body.append(section_break_paragraph(2))
