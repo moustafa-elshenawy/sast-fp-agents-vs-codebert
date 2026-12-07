@@ -360,6 +360,8 @@ Pre-specified criterion (k = 20): MET. At k = 10 the FPs-passed interval now tou
 - `docs/claims.md` C1: the "generated from templates" reason was replaced.
 - Section II v3: the sentence on our features now matches Section III (baselines read word tokens of the alert text and a 70-line window, gradient boosting also uses tool flags and length counts, CodeBERT reads a token-limited selection of the file).
 - Older entries above still say "template-generated" or "template wording". They are kept as written (this log is a record) and are superseded by this entry.
+- `scripts/make_figures.py` (new): draws Fig. 1 (pipeline) and Fig. 2 (TPs kept against FPs passed for 14 arms, with an enlarged view near the agent) as SVG and PNG, with no plotting library. Fig. 2 reads every point from `work/tables_generated.md`; Fig. 1 reads the case counts. Output in `docs/paper/figures/`; Section III and the Section IV template now carry the figures and their captions.
+- Tables renumbered by order of first citation (IEEE rule). Section III: II arms, III cases, IV fine-tuning settings. Section IV: V main, VI AUC, VII post-hoc, VIII per category, IX routing, X shortcut baselines, XI scanner rules. Table XI had no citation before; the early citation of the per-category table was removed. Earlier log entries use the old numbers. `scripts/check_numbering.py` (new) checks the order of tables and figures across the section files: OK for Sections II v3, III and IV.
 
 **Findings (closest prior work; searches of arXiv, Crossref and publisher pages, not a full database search)**
 - No paper was found that does all three parts together (fine-tuned model against agent verdicts on the same alerts; a cheap model combined with the agent; held-out categories and shortcut checks). Each part has a precedent: held-out CWE families [25], a fine-tuned CodeBERT alert filter and held-out projects [6], gradient boosting on LLM features as an alert filter [21], surface cues on OWASP [24], keeping every TP on OWASP [11], and the aggregation effect of one verdict per alert group [22].
@@ -376,5 +378,5 @@ Pre-specified criterion (k = 20): MET. At k = 10 the FPs-passed interval now tou
 
 **Open for the author**
 - Read the 18 sampled reasons; decide "we" or "I"; decide whether the repository will be public; confirm the Week 11 date; tell Dr. Maher about the labelled extension.
-- Fig. 1 is still a placeholder; a TPs-kept against FPs-passed figure needs matplotlib (not installed).
+- Check Fig. 1 and Fig. 2 against the text when you place them in the IEEE template (both are one column wide; the SVG files can be edited).
 - Before submission: read the published versions of [6], [11], [14] and [15]; renumber the references across all sections by order of first citation.

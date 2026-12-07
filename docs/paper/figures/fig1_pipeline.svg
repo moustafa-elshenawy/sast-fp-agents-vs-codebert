@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="252pt" height="283pt" viewBox="0 0 252 283">
+<rect width="252" height="283" fill="#ffffff"/>
+<defs><marker id="ah" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#333"/></marker></defs>
+<rect x="6" y="6" width="220" height="35" rx="3" fill="#ececec" stroke="#333" stroke-width="0.8"/>
+<text x="12.0" y="16.5" font-family="Helvetica, Arial, sans-serif" font-size="7.2" text-anchor="start" font-weight="bold" fill="#000000">Released artifact of the base study</text>
+<text x="12.0" y="26.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">2,714 cases (1,411 TP, 1,303 FP), findings of four SAST</text>
+<text x="12.0" y="34.2" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">tools, labels and agent verdicts (agent not re-run)</text>
+<rect x="6" y="50" width="220" height="35" rx="3" fill="#e8f1fa" stroke="#333" stroke-width="0.8"/>
+<text x="12.0" y="60.5" font-family="Helvetica, Arial, sans-serif" font-size="7.2" text-anchor="start" font-weight="bold" fill="#000000">Case table with masking</text>
+<text x="12.0" y="70.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">one row per OWASP test file; test name, servlet path and</text>
+<text x="12.0" y="78.2" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">category folders masked; alert text, code, 70-line window</text>
+<line x1="116.0" y1="41" x2="116.0" y2="49.5" stroke="#333" stroke-width="0.8" marker-end="url(#ah)"/>
+<rect x="6" y="94" width="220" height="35" rx="3" fill="#e8f1fa" stroke="#333" stroke-width="0.8"/>
+<text x="12.0" y="104.5" font-family="Helvetica, Arial, sans-serif" font-size="7.2" text-anchor="start" font-weight="bold" fill="#000000">Arms (planned)</text>
+<text x="12.0" y="114.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">CodeBERT x3: alert 120 + code 370 tokens, or 500 for one input</text>
+<text x="12.0" y="122.2" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">logistic regression, gradient boosting: word tokens</text>
+<line x1="116.0" y1="85" x2="116.0" y2="93.5" stroke="#333" stroke-width="0.8" marker-end="url(#ah)"/>
+<rect x="6" y="138" width="220" height="35" rx="3" fill="#e8f1fa" stroke="#333" stroke-width="0.8"/>
+<text x="12.0" y="148.5" font-family="Helvetica, Arial, sans-serif" font-size="7.2" text-anchor="start" font-weight="bold" fill="#000000">Leave-one-category-out, 11 folds</text>
+<text x="12.0" y="158.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">train on 10 categories, score the held-out one;</text>
+<text x="12.0" y="166.2" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">thresholds: P1 planned, P2 and nested T77/TAG post-hoc</text>
+<line x1="116.0" y1="129" x2="116.0" y2="137.5" stroke="#333" stroke-width="0.8" marker-end="url(#ah)"/>
+<rect x="6" y="182" width="220" height="35" rx="3" fill="#e8f1fa" stroke="#333" stroke-width="0.8"/>
+<text x="12.0" y="192.5" font-family="Helvetica, Arial, sans-serif" font-size="7.2" text-anchor="start" font-weight="bold" fill="#000000">Comparison with the released agent verdicts</text>
+<text x="12.0" y="202.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">TPs kept and FPs passed at matched TP retention,</text>
+<text x="12.0" y="210.2" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">AUC, paired bootstrap, per-category view</text>
+<line x1="116.0" y1="173" x2="116.0" y2="181.5" stroke="#333" stroke-width="0.8" marker-end="url(#ah)"/>
+<rect x="6" y="226" width="220" height="35" rx="3" fill="#ffffff" stroke="#333" stroke-width="0.8" stroke-dasharray="3 2"/>
+<text x="12.0" y="236.5" font-family="Helvetica, Arial, sans-serif" font-size="7.2" text-anchor="start" font-weight="bold" fill="#000000">Post-hoc extensions</text>
+<text x="12.0" y="246.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">hybrid (agent + gradient boosting), pilot routing,</text>
+<text x="12.0" y="254.2" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">marker stress test, failure audit</text>
+<line x1="116.0" y1="217" x2="116.0" y2="225.5" stroke="#333" stroke-width="0.8" marker-end="url(#ah)"/>
+<polyline points="226,23.5 240,23.5 240,199.5 226.5,199.5" fill="none" stroke="#333" stroke-width="0.8" marker-end="url(#ah)"/>
+<text x="236.5" y="111.5" font-family="Helvetica, Arial, sans-serif" font-size="6" text-anchor="middle" font-weight="normal" fill="#333333" transform="rotate(-90 236.5 111.5)">agent verdicts</text>
+<rect x="6" y="269" width="12" height="7" rx="1.5" fill="#e8f1fa" stroke="#333" stroke-width="0.7"/>
+<text x="22.0" y="275.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">planned</text>
+<rect x="58" y="269" width="12" height="7" rx="1.5" fill="#fff" stroke="#333" stroke-width="0.7" stroke-dasharray="2 1.5"/>
+<text x="74.0" y="275.0" font-family="Helvetica, Arial, sans-serif" font-size="6.4" text-anchor="start" font-weight="normal" fill="#222222">post-hoc (designed after seeing results)</text>
+</svg>

@@ -6,7 +6,7 @@ Wording corrected 2026-12-07 after the closest-prior-work check (see docs/log.md
 Edit the template, not the filled file, then run fill_tables.py and check_draft_numbers.py again.
 
 Notes for the author (delete before moving into Word):
-- STATUS OF EVERY CLAIM: the planned comparison is Tables V and VII (P1 rows). Everything labelled post-hoc was designed
+- STATUS OF EVERY CLAIM: the planned comparison is Tables V and VI (P1 rows). Everything labelled post-hoc was designed
   after the planned CodeBERT arm lost. Keep that order of events visible; do not move post-hoc rows into the headline.
 - I read 18 of the agent's reasons myself (6 per category, random sample, seed 0 in failure_audit.py) and found 16 centred
   on the XSS finding. Please read them too before keeping that sentence: run failure_audit.py and look at its sample.
@@ -17,9 +17,12 @@ Notes for the author (delete before moving into Word):
   hybrid and the routing are [21] (gradient boosting on LLM features), [22] (scanner-LLM cascade), [14] (GNN-LLM hybrid) and
   [11] (combining LLMs); [12] and [13] are LLM filters, not cascade or hybrid work.
   Do not claim novelty for the hybrid or the routing.
-- Possible figure (needs matplotlib, not installed): TPs kept against FPs passed for every arm, one point per arm.
-- If space is tight, cut in this order: Table XI (keep two sentences), Table IX, the stress-test sentences, the marker
-  sentences, Table VIII (keep the text), Table VII.
+- Fig. 2 is drawn by scripts/make_figures.py from the generated tables (docs/paper/figures/fig2_operating_points.svg and .png, 3.5 in
+  wide, one column; no plotting library needed). Run it again after make_tables.py.
+- Tables were renumbered on 2026-12-07 to follow the order of first citation: V main, VI AUC, VII post-hoc, VIII per category,
+  IX routing, X shortcut baselines, XI scanner rules. Section III has Tables II to IV.
+- If space is tight, cut in this order: Table XI (keep two sentences), Table X, the stress-test sentences, the marker
+  sentences, Table VIII (keep the text), Table VI.
 -->
 
 ## Results and Evaluation
@@ -30,7 +33,7 @@ All results are leave-one-category-out (LOCO) over the 2,714 usable cases unless
 
 ### The Released Agent
 
-On our 2,714 cases the released verdicts keep 1,097 of 1,411 TPs (77.7%) and pass 83 of 1,303 FPs (6.4%) (Table V), the operating point reported in [1] (6.3% over 1,325 non-vulnerable cases). The agent is strong in 7 of the 11 categories (TPs kept at least 90% and FPs passed at most 5%: cmdi, ldapi, pathtraver, sqli, weakrand, xpathi, xss) and weak in four (Table VIII): crypto (22.8% kept, 40.5% passed), hash (15.5%, 1.9%), securecookie (50.0%, 32.3%) and trustbound (22.9%, 0.0%). Of the 314 TPs it dismisses, 271 (86.3%) lie in crypto, hash and trustbound.
+On our 2,714 cases the released verdicts keep 1,097 of 1,411 TPs (77.7%) and pass 83 of 1,303 FPs (6.4%) (Table V), the operating point reported in [1] (6.3% over 1,325 non-vulnerable cases). The agent is strong in 7 of the 11 categories (TPs kept at least 90% and FPs passed at most 5%: cmdi, ldapi, pathtraver, sqli, weakrand, xpathi, xss) and weak in four: crypto (22.8% kept, 40.5% passed), hash (15.5%, 1.9%), securecookie (50.0%, 32.3%) and trustbound (22.9%, 0.0%). Of the 314 TPs it dismisses, 271 (86.3%) lie in crypto, hash and trustbound.
 
 ### Planned Comparison: Fine-tuned CodeBERT against the Agent
 
@@ -45,13 +48,13 @@ TABLE V. PLANNED COMPARISON, POOLED OVER THE 11 HELD-OUT CATEGORIES
 | Logistic regression alert + code | P1 | 51.1% (721/1,411) | 5.2% (68/1,303) | 0.874 |
 | Gradient boosting | P1 | 39.3% (554/1,411) | 2.3% (30/1,303) | 0.932 |
 
-The agent reads the unmasked file and all raw findings and uses no training labels; the other rows are trained on ten categories and read a masked view (CodeBERT also token-limited, Table IV).
+The agent reads the unmasked file and all raw findings and uses no training labels; the other rows are trained on ten categories and read a masked view (CodeBERT also token-limited, Table II).
 
 At the planned threshold (P1), CodeBERT with alert and code keeps 37.3% of TPs and passes 16.5% of FPs. These are not points at the agent's retention, because the threshold did not transfer: across the 11 held-out categories the achieved TPs kept ranged from 0.0% to 100.0% (alert + code), 0.0% to 99.6% (code only) and 0.0% to 100.0% (alert only). We attribute this to the validation slice sharing its categories with the training data, which makes its scores more confident than scores on an unseen category. P1 rows therefore cannot be compared with the agent point for point. We report them because they are the planned result and because the failure is informative: a score threshold learned on some categories did not carry over to another.
 
-The threshold-free view does not depend on that choice (Table VII). The mean per-category AUC of CodeBERT is 0.766 (alert + code), 0.625 (code only) and 0.769 (alert only), against 0.848 for the agent. The agent's AUC is derived from its verdict and a coarse confidence score, and is close to what the verdict alone gives. CodeBERT with alert and code has the higher AUC in 2 of the 11 categories (crypto and hash), the agent in the other 9.
+The threshold-free view does not depend on that choice (Table VI). The mean per-category AUC of CodeBERT is 0.766 (alert + code), 0.625 (code only) and 0.769 (alert only), against 0.848 for the agent. The agent's AUC is derived from its verdict and a coarse confidence score, and is close to what the verdict alone gives. CodeBERT with alert and code has the higher AUC in 2 of the 11 categories (crypto and hash), the agent in the other 9.
 
-TABLE VII. PER-CATEGORY AUC, LEAVE-ONE-CATEGORY-OUT
+TABLE VI. PER-CATEGORY AUC, LEAVE-ONE-CATEGORY-OUT
 
 | Held-out category | Agent* | CodeBERT alert + code | CodeBERT code only | CodeBERT alert only | Logistic regression | Gradient boosting | Hybrid |
 |---|---|---|---|---|---|---|---|
@@ -72,9 +75,13 @@ TABLE VII. PER-CATEGORY AUC, LEAVE-ONE-CATEGORY-OUT
 
 ### Post-hoc Thresholds and Extensions
 
-Because P1 failed, we added thresholds taken from out-of-category scores (Table VI). With P2, CodeBERT keeps 74.5% (alert + code), 78.0% (code only) and 70.1% (alert only) of TPs and passes 52.0%, 63.9% and 38.9% of FPs. Even the pooled oracle, one threshold set with test labels, passes 49.6%, 63.9% and 38.9%. At 70% to 78% retention, CodeBERT therefore passes 6.1 to 10.0 times as many FPs as the agent's 6.4%. With alert and code, the paired difference from the agent is +45.7 pp [+42.7, +48.5] in FPs passed and -3.3 pp [-6.1, -0.3] in TPs kept. Under none of the three threshold rules does a CodeBERT arm approach the agent.
+Because P1 failed, we added thresholds taken from out-of-category scores (Table VII). With P2, CodeBERT keeps 74.5% (alert + code), 78.0% (code only) and 70.1% (alert only) of TPs and passes 52.0%, 63.9% and 38.9% of FPs. Even the pooled oracle, one threshold set with test labels, passes 49.6%, 63.9% and 38.9%. At 70% to 78% retention, CodeBERT therefore passes 6.1 to 10.0 times as many FPs as the agent's 6.4%. With alert and code, the paired difference from the agent is +45.7 pp [+42.7, +48.5] in FPs passed and -3.3 pp [-6.1, -0.3] in TPs kept. Under none of the three threshold rules does a CodeBERT arm approach the agent. Fig. 2 plots the pooled operating point of every arm.
 
-TABLE VI. POST-HOC THRESHOLDS AND EXTENSIONS, POOLED OVER THE 11 HELD-OUT CATEGORIES
+![Fig. 2](figures/fig2_operating_points.png)
+
+Fig. 2. TPs kept against FPs passed for every arm, pooled over the 11 held-out categories (2,714 cases). (a) All arms. (b) Enlarged view of the dashed box in (a). Filled markers are planned arms (the P1 threshold did not reach the agent's TP retention); hollow markers are post-hoc arms (Tables V, VII and IX). Dashed lines mark the agent, and the shaded corner is better than the agent on both measures. Pilot routing (k = 20) is scored on the cases outside the pilot, where the agent keeps 78.3% and passes 6.2% (Table IX); all other arms use all cases. GB: gradient boosting; LR: logistic regression; T77 and TAG: nested thresholds.
+
+TABLE VII. POST-HOC THRESHOLDS AND EXTENSIONS, POOLED OVER THE 11 HELD-OUT CATEGORIES
 
 | Arm | Threshold | TPs kept | FPs passed | Change in TPs kept vs agent (pp) | Change in FPs passed vs agent (pp) |
 |---|---|---|---|---|---|
@@ -115,9 +122,9 @@ TABLE VIII. TPs KEPT / FPs PASSED (%) BY HELD-OUT CATEGORY
 | xss | 436 | 99.6 / 2.6 | 25.3 / 16.8 | 96.3 / 21.5 | 99.6 / 2.1 | agent (94.2%) |
 | **Pooled** | **2,714** | **77.7 / 6.4** | **74.5 / 52.0** | **75.1 / 8.2** | **74.7 / 4.1** |  |
 
-*Pilot routing.* At k = 20, 10 TP and 10 FP labelled alerts per category (xpathi has 15 TPs, so its pilot holds 7; Table X), the routed system keeps 92.1% of TPs [88.9, 93.3] and passes 4.7% of FPs [3.9, 5.1], against 78.3% and 6.2% for the agent on the same non-pilot cases. The paired differences are +13.9 pp [+10.7, +15.0] and -1.5 pp [-2.3, -1.0], and the routed system is strictly better on both measures in 99.0% of 2,000 random pilots. The criterion fixed in advance is met. It is also met at k = 10 (strictly better in 97.7% of pilots) and k = 40 (99.8%).
+*Pilot routing.* At k = 20, 10 TP and 10 FP labelled alerts per category (xpathi has 15 TPs, so its pilot holds 7; Table IX), the routed system keeps 92.1% of TPs [88.9, 93.3] and passes 4.7% of FPs [3.9, 5.1], against 78.3% and 6.2% for the agent on the same non-pilot cases. The paired differences are +13.9 pp [+10.7, +15.0] and -1.5 pp [-2.3, -1.0], and the routed system is strictly better on both measures in 99.0% of 2,000 random pilots. The criterion fixed in advance is met. It is also met at k = 10 (strictly better in 97.7% of pilots) and k = 40 (99.8%).
 
-TABLE X. PILOT ROUTING (POST-HOC), 2,000 RANDOM PILOTS PER SIZE
+TABLE IX. PILOT ROUTING (POST-HOC), 2,000 RANDOM PILOTS PER SIZE
 
 | Features | Pilot size k | Agent: TPs kept / FPs passed (%) | Routed: TPs kept / FPs passed (%) [2.5%, 97.5%] | Change in TPs kept (pp) | Change in FPs passed (pp) | Pilots strictly better on both |
 |---|---|---|---|---|---|---|
@@ -138,7 +145,7 @@ The alert-only model (mean AUC 0.769) matches the model with alert and code (0.7
 
 ### Shortcut Baselines and What the Dataset Rewards
 
-TABLE IX. SHORTCUT BASELINES, RANDOM 5-FOLD AGAINST LEAVE-ONE-CATEGORY-OUT
+TABLE X. SHORTCUT BASELINES, RANDOM 5-FOLD AGAINST LEAVE-ONE-CATEGORY-OUT
 
 | Features | Random AUC | Random FPs passed | LOCO AUC | LOCO FPs passed |
 |---|---|---|---|---|
@@ -149,7 +156,7 @@ TABLE IX. SHORTCUT BASELINES, RANDOM 5-FOLD AGAINST LEAVE-ONE-CATEGORY-OUT
 | Alert + code (logistic regression) | 0.987 | 0.5% | 0.843 | 19.0% |
 | Gradient boosting | 0.997 | 0.1% | 0.914 | 7.5% |
 
-The logistic-regression baseline on alert and code tokens reaches a LOCO pooled AUC of 0.843 (mean per-category AUC 0.874, Table VII) and passes 19.0% of FPs at 77.8% of TPs kept with a pooled-oracle threshold. Gradient boosting reaches 0.914 (mean 0.932) and 7.5%. Both pass far fewer FPs than CodeBERT at the pooled oracle (49.6%, Table VI). The baselines in Table IX are trained on the whole training side, while CodeBERT and the rows of Tables V and VI use 90% of it. At each arm's default cut (score 0.5, or the agent's verdict), accuracy is 87.4% for gradient boosting, 85.4% for the agent, 78.3% for logistic regression and 71.3%, 54.5% and 61.4% for CodeBERT with alert + code, code only and alert only; always answering TP gives 52.0%.
+The logistic-regression baseline on alert and code tokens reaches a LOCO pooled AUC of 0.843 (mean per-category AUC 0.874, Table VI) and passes 19.0% of FPs at 77.8% of TPs kept with a pooled-oracle threshold. Gradient boosting reaches 0.914 (mean 0.932) and 7.5%. Both pass far fewer FPs than CodeBERT at the pooled oracle (49.6%, Table VII). The baselines in Table X are trained on the whole training side, while CodeBERT and the rows of Tables V and VII use 90% of it. At each arm's default cut (score 0.5, or the agent's verdict), accuracy is 87.4% for gradient boosting, 85.4% for the agent, 78.3% for logistic regression and 71.3%, 54.5% and 61.4% for CodeBERT with alert + code, code only and alert only; always answering TP gives 52.0%.
 
 Holding out categories removes part of the leakage, but most of the signal survives: AUC falls from 0.987 to 0.843 for logistic regression and from 0.997 to 0.914 for gradient boosting. The signal transfers across categories, probably because many cases share helper code (inferred from the tokens below). The marker audit finds tokens that point the same way in many categories: "happen" and "never" have a TP share of at least 0.9 in 8 of 10 categories, and "L47" and "getTheValue" an FP share of at least 0.9 in 6 of 9. A rule built only from such tokens in the other ten categories decides 190 of 2,714 cases (7.0%) and is right on 170 of them (89.5%). We infer from the tokens that they come from shared helper code (a Base64 round trip, a branch commented as one that should never happen). We did not check this against the generator's source. A good score on this dataset is therefore weak evidence of code understanding, for CodeBERT and for every other arm.
 
@@ -173,7 +180,7 @@ TABLE XI. BEST SINGLE SCANNER RULE PER CATEGORY (CHOSEN ON THE CATEGORY'S OWN LA
 | xpathi | 35 | CodeQL:java/xss | 1.00 | 0.35 | +0.65 | +1.000 |
 | xss | 436 | CodeQL:java/xss | 1.00 | 0.47 | +0.53 | +0.970 |
 
-In three categories a single scanner rule fires in every TP case and in no FP case (J = 1.00): crypto (Semgrep desede-is-deprecated, and also des-is-deprecated), securecookie (CodeQL insecure-cookie) and weakrand (CodeQL insecure-randomness). The agent's own J in these categories is -0.177, +0.177 and +0.914. In hash the best rule (use-of-sha1) fires in 47% of TP cases and in no FP case. In the other seven categories the best rule also fires in 24% to 56% of FP cases, so the rule name alone does not settle the label, and the agent is strong in six of them (J above 0.90); trustbound is the exception (0.229). This agrees with the alert-only controls (AUC 1.000 in weakrand, 0.882 in securecookie, 0.820 in crypto) and suggests why cheap models do well where the alert text names the weakness. It is consistent with that explanation, not a test of it.
+In three categories a single scanner rule fires in every TP case and in no FP case (J = 1.00; Table XI): crypto (Semgrep desede-is-deprecated, and also des-is-deprecated), securecookie (CodeQL insecure-cookie) and weakrand (CodeQL insecure-randomness). The agent's own J in these categories is -0.177, +0.177 and +0.914. In hash the best rule (use-of-sha1) fires in 47% of TP cases and in no FP case. In the other seven categories the best rule also fires in 24% to 56% of FP cases, so the rule name alone does not settle the label, and the agent is strong in six of them (J above 0.90); trustbound is the exception (0.229). This agrees with the alert-only controls (AUC 1.000 in weakrand, 0.882 in securecookie, 0.820 in crypto) and suggests why cheap models do well where the alert text names the weakness. It is consistent with that explanation, not a test of it.
 
 The agent's misses in crypto, hash and trustbound have a different look. Of the 271 reasons it gave for dismissing a TP there, 244 (90%) mention XSS or HTML encoding and 136 (50%) mention the category's own issue (118 mention both, 9 neither). For the 68 TPs it keeps in these categories, 67 reasons (99%) mention the own issue and 17 (25%) mention XSS. These are keyword counts, not a manual review. We also read 18 dismissed-TP reasons drawn at random (6 per category), and 16 of them centre on the XSS finding being encoded or sanitized. The agent is asked for one verdict on one or more findings, while the label belongs to the weakness the test case was written to contain (Section III). The pattern therefore suggests that in many of these cases the agent judged the XSS finding and let that verdict stand for the whole case. Sun et al. [22] describe a related effect in a different setting, a scanner–LLM cascade for dynamic scanning: when one decision covers several grouped detections, removing a false positive also removes the true positives grouped with it. We did not test that explanation here, and we cannot tell from the artifact whether a different prompt would change this. The fine-tuned arms learn the case-level label directly and do not face this mismatch. Separately, the agent names the benchmark or test suite in 94 of 2,714 reasons (3.5%), more often when dismissing a TP (37 of 314, 11.8%) than when keeping one (41 of 1,097, 3.7%).
 

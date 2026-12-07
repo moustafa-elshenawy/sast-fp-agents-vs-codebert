@@ -218,13 +218,13 @@ emit(f"- gradient-boosting AUC per category, hybrid_eval vs baselines.py: max di
 emit(f"- **overall: {'ALL CHECKS PASSED' if ok_all else 'SOME CHECKS FAILED, DO NOT USE THE TABLES'}**")
 emit()
 
-# ------------------------------------------------------------------ Table II
+# ------------------------------------------------------------------ Table III
 rows = []
 for c in cats:
     g = ds[ds["category"] == c]
     rows.append([c, g["cwe"].iloc[0], int((g["label"] == "FP").sum()), int((g["label"] == "TP").sum()), len(g)])
 rows.append(["**Total**", "", f"**{n_(NN)}**", f"**{n_(NP)}**", f"**{n_(NN + NP)}**"])
-md("T_cases: usable cases by category (Table II of Section III)", ["Category", "CWE", "FP", "TP", "Total"], rows)
+md("T_cases: usable cases by category (Table III of Section III)", ["Category", "CWE", "FP", "TP", "Total"], rows)
 
 # ------------------------------------------------------------------ agent per category
 rows = []
@@ -489,7 +489,7 @@ r = counts((o["gb"].values >= thr_q(o["gb"].values, y)).astype(int))
 rows.append(["Gradient boosting", "pooled oracle", cell(r[0], r[1]), cell(r[2], r[3]), "", ""])
 r = counts((o["hybrid"].values >= thr_q(o["hybrid"].values, y)).astype(int))
 rows.append(["Hybrid: agent + gradient boosting", "pooled oracle", cell(r[0], r[1]), cell(r[2], r[3]), "", ""])
-md("T_posthoc: post-hoc thresholds and extensions, pooled over the 11 held-out categories (Table VI)",
+md("T_posthoc: post-hoc thresholds and extensions, pooled over the 11 held-out categories (Table VII)",
    ["Arm", "Threshold", "TPs kept", "FPs passed", "Change in TPs kept vs agent (pp)", "Change in FPs passed vs agent (pp)"], rows,
    "All rows except the agent are post-hoc. Change: mean and 95% percentile interval of a paired bootstrap over cases "
    f"({a.boot} resamples); case sampling only. Pooled oracle: one threshold on the pooled test scores, set with test labels "

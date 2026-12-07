@@ -1,20 +1,23 @@
 <!--
 DRAFT 2 of Section III (IEEE template). Plain markdown, unnumbered headings (the template numbers them).
 Written 2026-12-06. Replaces draft 1. Changes: post-hoc extensions added and labelled; threshold rules rewritten
-(P1 planned, P2 and nested post-hoc, pooled oracle); per-category agent extraction and cost now done; Table IV added.
+(P1 planned, P2 and nested post-hoc, pooled oracle); per-category agent extraction and cost now done; Table II added.
 Wording corrected 2026-12-07 after the closest-prior-work check (see docs/log.md): the unsupported claim that the benchmark is
 generated from templates was removed, the held-out-category rationale was reworded, and TP-retention matching is no longer
 presented as new.
 
 Notes for the author (delete before moving into Word):
 - Numbers: every figure in this section was taken from a script output or a data file (see "Reproducibility").
-  Re-checked on 2026-12-06: Table II (make_tables.py), token statistics (token_stats.py), input losses (info_*.json),
+  Re-checked on 2026-12-06: Table III (make_tables.py), token statistics (token_stats.py), input losses (info_*.json),
   agent prompt facts (all 2,714 task.md files), training times and cost (make_tables.py, agent_cost.py).
   Also re-checked today from dataset.csv: 1,415 TP rows, 30,571 flagged lines (none blank), 2,710 unique masked files;
   token budgets from cb_inputs.py (120 + 370 tokens, 500 for the single-input controls).
 - "We" is used to match Section II. For a single-author paper you may prefer "I"; change both sections together.
 - Reference numbers continue from Section II v3 ([1]-[16] and [20]-[26]). [17]-[19] were checked on 2026-12-07 against the ACL Anthology, OpenReview and JMLR records (authors, venue, pages). Renumber all sections together, by order of first citation, when you assemble the paper.
-- Fig. 1 is a placeholder (a left-to-right pipeline diagram).
+- Fig. 1 is drawn by scripts/make_figures.py (docs/paper/figures/fig1_pipeline.svg and .png, 3.5 in wide, one column). Insert the PNG
+  (or the SVG in a recent Word) and keep the caption below it. The case counts in the figure come from the generated tables.
+- Tables were renumbered on 2026-12-07 to follow the order of first citation: this section has Tables II (arms), III (cases) and IV
+  (fine-tuning settings); Section IV has Tables V to XI.
 - If space is tight, cut in this order: Reproducibility paragraph, the second half of "What the Comparison Does Not
   Control", the stress-test paragraph, the controls paragraph.
 - Wording rules kept: "controlled comparison" for our own work; never "first"; the extensions are always called post-hoc.
@@ -26,11 +29,13 @@ Notes for the author (delete before moving into Word):
 
 The study is a controlled comparison on fixed alerts. The alerts, ground-truth labels and agent verdicts come from the released artifact of Xiong and Zhang [1], [2]; the agent is not re-run. We add one planned arm: a CodeBERT model [17], fine-tuned to decide, from a scanner alert and its code, whether the alert is a true positive (TP) or a false positive (FP). The OWASP Benchmark is a synthetic suite of deliberately constructed test cases [3], so a model may score well by learning regularities of the suite itself, not by understanding the code. The design therefore also includes shortcut baselines that do not read code as a program, two single-input controls, and an evaluation split that holds out whole vulnerability categories.
 
-The planned comparison was fixed before any CodeBERT result was seen. It did not favour the fine-tuned model (Section IV). We then added analyses to find out why, and to test whether a cheap model can complement the agent. These extensions were designed after seeing results, so they are labelled *post-hoc* wherever they appear and never replace the planned comparison. Table IV lists every arm and its status. Fig. 1 shows the pipeline.
+The planned comparison was fixed before any CodeBERT result was seen. It did not favour the fine-tuned model (Section IV). We then added analyses to find out why, and to test whether a cheap model can complement the agent. These extensions were designed after seeing results, so they are labelled *post-hoc* wherever they appear and never replace the planned comparison. Table II lists every arm and its status. Fig. 1 shows the pipeline.
 
-Fig. 1. [TODO: diagram] Artifact (alerts, labels, code) → case table with masking → input builder (token budgets) → {CodeBERT, shortcut baselines} → leave-one-category-out evaluation → comparison with released agent verdicts at a matched true-positive retention → post-hoc extensions.
+![Fig. 1](figures/fig1_pipeline.png)
 
-TABLE IV. ARMS COMPARED, WHAT THEY READ AND THEIR STATUS
+Fig. 1. Study pipeline. The released artifact [1], [2] supplies alerts, labels, code and the agent's verdicts; the agent is not re-run. Solid boxes were planned; the dashed box was designed after seeing results, as were the thresholds P2, T77 and TAG in the evaluation box.
+
+TABLE II. ARMS COMPARED, WHAT THEY READ AND THEIR STATUS
 
 | Arm | Reads | Learns from | Threshold | Status |
 |---|---|---|---|---|
@@ -44,9 +49,9 @@ TABLE IV. ARMS COMPARED, WHAT THEY READ AND THEIR STATUS
 
 The unit of analysis is the *case*: one OWASP Benchmark test file together with all SAST findings raised on it. This matches the unit of the agent runs in [1]. The word is used here for a whole test file; [22] use it for a finer unit, one request–response pair. The case table is built from three parts of the artifact [2]: the labels and CWE categories from `expectedresults-1.2.csv`; the findings of the four tools (CodeQL, Semgrep, SonarQube, Joern) from the per-case task files; and the Java source of each case, taken from the task description given to SWE-agent with Claude Sonnet 4.
 
-The FP pool holds the 1,303 non-vulnerable cases flagged by at least one tool. The TP pool holds 1,415 vulnerable cases. Four TP cases (three crypto, one xss) have no saved source code and are excluded. They are exactly the four cases with no saved agent run, so both arms are scored on the same 1,411 TP and 1,303 FP cases, 2,714 in all (Table II).
+The FP pool holds the 1,303 non-vulnerable cases flagged by at least one tool. The TP pool holds 1,415 vulnerable cases. Four TP cases (three crypto, one xss) have no saved source code and are excluded. They are exactly the four cases with no saved agent run, so both arms are scored on the same 1,411 TP and 1,303 FP cases, 2,714 in all (Table III).
 
-TABLE II. USABLE CASES BY CATEGORY
+TABLE III. USABLE CASES BY CATEGORY
 
 | Category | CWE | FP | TP | Total |
 |---|---|---|---|---|
@@ -77,9 +82,9 @@ Some asymmetry remains and we report it. Some alert lines are dropped in 65.7% o
 
 ### Model and Training
 
-We fine-tune `microsoft/codebert-base` [17] end to end as a binary sequence classifier (TP = 1); the score of a case is the softmax probability of the TP class. The recipe was fixed before any test result was seen and is identical for every split (Table III). Leave-one-category-out evaluation needs 11 runs per input variant, 33 in all. Training took a median of 52 minutes per run for alert + code, 62 for code only and 23 for alert only, about 29 hours of laptop time in total.
+We fine-tune `microsoft/codebert-base` [17] end to end as a binary sequence classifier (TP = 1); the score of a case is the softmax probability of the TP class. The recipe was fixed before any test result was seen and is identical for every split (Table IV). Leave-one-category-out evaluation needs 11 runs per input variant, 33 in all. Training took a median of 52 minutes per run for alert + code, 62 for code only and 23 for alert only, about 29 hours of laptop time in total.
 
-TABLE III. FINE-TUNING SETTINGS
+TABLE IV. FINE-TUNING SETTINGS
 
 | Setting | Value |
 |---|---|
