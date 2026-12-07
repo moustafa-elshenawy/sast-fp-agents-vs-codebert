@@ -350,3 +350,31 @@ Pre-specified criterion (k = 20): MET. At k = 10 the FPs-passed interval now tou
 - Section II must be updated after reading the closest prior work (cascades, hybrids, lexical-prior papers in `docs/prior_work.md` and the leads in the log); do not claim novelty for the hybrid or the routing.
 - Decide "we" or "I", whether the repository will be public, the exact Week 11 date, and whether to tell Dr. Maher about the labelled extension.
 - Fig. 1 is still a placeholder; a TPs-kept against FPs-passed figure needs matplotlib (not installed).
+
+## 2026-12-07: closest-prior-work check and wording corrections
+
+**Done**
+- `docs/paper/section2_related_work_v3.md` (new, written by a separate research session): Section II rewritten with seven added references ([20]-[26]) and a comparison table; draft 1 is untouched. No `[VERIFY]` tags are left. The base-paper numbers in it match our data: 314 of 1,411 TPs dismissed (22.25%), and miss rates in crypto, hash and trustbound of 77.17%, 84.50% and 77.11% (our 98/127, 109/129, 64/83).
+- Section III: removed the unsupported claim that the benchmark is "generated from templates [3]" (no source says so). Reworded the leave-one-category-out rationale: holding a category out removes near-duplicates, but shared helper code still carries signal (AUC 0.843 and 0.914 for the cheap baselines). Added precedent for held-out groups ([6], [25]). Matching TP retention is no longer presented as new ([1], [11]). "Case" is defined against the finer use in [22]. The "template siblings" and "template-generated" wordings were replaced. References [17]-[19] were checked against the ACL Anthology, OpenReview and JMLR records, and their `[VERIFY]` tags removed.
+- Section IV template (regenerated draft: 80 table rows verbatim, 0 unmatched numbers): "because the generator reuses helper code" is now an inference; the limits read "A synthetic dataset with shared helper code" and a new "OWASP alerts only"; the aggregation effect of [22] is cited as untested; leakage context from [11], [26] and the post-cutoff pool of [1] was added; the author note on related work was updated.
+- `docs/claims.md` C1: the "generated from templates" reason was replaced.
+- Section II v3: the sentence on our features now matches Section III (baselines read word tokens of the alert text and a 70-line window, gradient boosting also uses tool flags and length counts, CodeBERT reads a token-limited selection of the file).
+- Older entries above still say "template-generated" or "template wording". They are kept as written (this log is a record) and are superseded by this entry.
+
+**Findings (closest prior work; searches of arXiv, Crossref and publisher pages, not a full database search)**
+- No paper was found that does all three parts together (fine-tuned model against agent verdicts on the same alerts; a cheap model combined with the agent; held-out categories and shortcut checks). Each part has a precedent: held-out CWE families [25], a fine-tuned CodeBERT alert filter and held-out projects [6], gradient boosting on LLM features as an alert filter [21], surface cues on OWASP [24], keeping every TP on OWASP [11], and the aggregation effect of one verdict per alert group [22].
+- The paper is therefore a controlled comparison on one fixed set of released verdicts. No novelty claim for the hybrid, the routing, the held-out split or TP-matched reporting.
+
+**Rules for the Abstract and Introduction (Week 13)**
+- No "new" claim for a fine-tuned CodeBERT filter, a learned-against-LLM comparison, gradient boosting on LLM features, or a held-out-category split.
+- Use "in the literature we reviewed", never "first".
+- [1] is not OWASP-only (it also has a post-cutoff OSS-Fuzz pool). Say "OWASP alerts only" for our comparison.
+
+**Not verified**
+- The published versions of [6], [11], [14] and [15] (arXiv versions and Crossref records were used; the ACM site blocked automated reading). Abstract-level reads only: [4], [5], [7], [8], [16], [20], [26]. No search was run directly in Google Scholar, IEEE Xplore or ACM DL. No source was found that says the OWASP Benchmark is generated from templates.
+- `docs/prior_work.md` has a wrong arXiv ID for LLM4SA (the right record is doi 10.1145/3653718) and a "ZeroFalse lists JACM" statement that could not be reproduced.
+
+**Open for the author**
+- Read the 18 sampled reasons; decide "we" or "I"; decide whether the repository will be public; confirm the Week 11 date; tell Dr. Maher about the labelled extension.
+- Fig. 1 is still a placeholder; a TPs-kept against FPs-passed figure needs matplotlib (not installed).
+- Before submission: read the published versions of [6], [11], [14] and [15]; renumber the references across all sections by order of first citation.

@@ -5,7 +5,7 @@
 
 **Status.** Preliminary. From my own run of `scripts/baselines.py` (seed 0, default settings, 2026-11-15). Not independently checked.
 
-**Why it matters.** The benchmark cases are generated from templates, so near-identical siblings land in both training and test under a random split. A fine-tuned model beating the agents on a random split would show template learning, not understanding. The headline comparison therefore uses leave-one-category-out.
+**Why it matters.** The benchmark is a synthetic suite of deliberately constructed test cases, and the word-count result suggests that similar cases land in both training and test under a random split. A fine-tuned model beating the agents on a random split could therefore reflect learning of the suite's regularities, not understanding. The headline comparison uses leave-one-category-out, which removes near-duplicates but not all shared signal (word counts still reach AUC 0.843 there). Wording corrected 2026-12-07: an earlier version said the cases are generated from templates, which no source supports.
 
 **Caveats (do not drop these when quoting).**
 - Untuned baseline, one seed.

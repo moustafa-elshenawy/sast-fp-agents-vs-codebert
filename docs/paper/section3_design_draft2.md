@@ -2,6 +2,9 @@
 DRAFT 2 of Section III (IEEE template). Plain markdown, unnumbered headings (the template numbers them).
 Written 2026-12-06. Replaces draft 1. Changes: post-hoc extensions added and labelled; threshold rules rewritten
 (P1 planned, P2 and nested post-hoc, pooled oracle); per-category agent extraction and cost now done; Table IV added.
+Wording corrected 2026-12-07 after the closest-prior-work check (see docs/log.md): the unsupported claim that the benchmark is
+generated from templates was removed, the held-out-category rationale was reworded, and TP-retention matching is no longer
+presented as new.
 
 Notes for the author (delete before moving into Word):
 - Numbers: every figure in this section was taken from a script output or a data file (see "Reproducibility").
@@ -10,7 +13,7 @@ Notes for the author (delete before moving into Word):
   Also re-checked today from dataset.csv: 1,415 TP rows, 30,571 flagged lines (none blank), 2,710 unique masked files;
   token budgets from cb_inputs.py (120 + 370 tokens, 500 for the single-input controls).
 - "We" is used to match Section II. For a single-author paper you may prefer "I"; change both sections together.
-- Reference numbers continue from Section II ([1]-[16]). [17]-[19] come from memory: check authors, venue, pages [VERIFY].
+- Reference numbers continue from Section II v3 ([1]-[16] and [20]-[26]). [17]-[19] were checked on 2026-12-07 against the ACL Anthology, OpenReview and JMLR records (authors, venue, pages). Renumber all sections together, by order of first citation, when you assemble the paper.
 - Fig. 1 is a placeholder (a left-to-right pipeline diagram).
 - If space is tight, cut in this order: Reproducibility paragraph, the second half of "What the Comparison Does Not
   Control", the stress-test paragraph, the controls paragraph.
@@ -21,7 +24,7 @@ Notes for the author (delete before moving into Word):
 
 ### Overview
 
-The study is a controlled comparison on fixed alerts. The alerts, ground-truth labels and agent verdicts come from the released artifact of Xiong and Zhang [1], [2]; the agent is not re-run. We add one planned arm: a CodeBERT model [17], fine-tuned to decide, from a scanner alert and its code, whether the alert is a true positive (TP) or a false positive (FP). Because the OWASP Benchmark is generated from templates [3], the design also includes shortcut baselines that do not read code as a program, two single-input controls, and an evaluation split that holds out whole vulnerability categories.
+The study is a controlled comparison on fixed alerts. The alerts, ground-truth labels and agent verdicts come from the released artifact of Xiong and Zhang [1], [2]; the agent is not re-run. We add one planned arm: a CodeBERT model [17], fine-tuned to decide, from a scanner alert and its code, whether the alert is a true positive (TP) or a false positive (FP). The OWASP Benchmark is a synthetic suite of deliberately constructed test cases [3], so a model may score well by learning regularities of the suite itself, not by understanding the code. The design therefore also includes shortcut baselines that do not read code as a program, two single-input controls, and an evaluation split that holds out whole vulnerability categories.
 
 The planned comparison was fixed before any CodeBERT result was seen. It did not favour the fine-tuned model (Section IV). We then added analyses to find out why, and to test whether a cheap model can complement the agent. These extensions were designed after seeing results, so they are labelled *post-hoc* wherever they appear and never replace the planned comparison. Table IV lists every arm and its status. Fig. 1 shows the pipeline.
 
@@ -39,7 +42,7 @@ TABLE IV. ARMS COMPARED, WHAT THEY READ AND THEIR STATUS
 
 ### Data and Unit of Analysis
 
-The unit of analysis is the *case*: one OWASP Benchmark test file together with all SAST findings raised on it. This matches the unit of the agent runs in [1]. The case table is built from three parts of the artifact [2]: the labels and CWE categories from `expectedresults-1.2.csv`; the findings of the four tools (CodeQL, Semgrep, SonarQube, Joern) from the per-case task files; and the Java source of each case, taken from the task description given to SWE-agent with Claude Sonnet 4.
+The unit of analysis is the *case*: one OWASP Benchmark test file together with all SAST findings raised on it. This matches the unit of the agent runs in [1]. The word is used here for a whole test file; [22] use it for a finer unit, one request–response pair. The case table is built from three parts of the artifact [2]: the labels and CWE categories from `expectedresults-1.2.csv`; the findings of the four tools (CodeQL, Semgrep, SonarQube, Joern) from the per-case task files; and the Java source of each case, taken from the task description given to SWE-agent with Claude Sonnet 4.
 
 The FP pool holds the 1,303 non-vulnerable cases flagged by at least one tool. The TP pool holds 1,415 vulnerable cases. Four TP cases (three crypto, one xss) have no saved source code and are excluded. They are exactly the four cases with no saved agent run, so both arms are scored on the same 1,411 TP and 1,303 FP cases, 2,714 in all (Table II).
 
@@ -60,7 +63,7 @@ TABLE II. USABLE CASES BY CATEGORY
 | xss | 79 | 191 | 245 | 436 |
 | **Total** |  | **1,303** | **1,411** | **2,714** |
 
-Three consistency checks were run. No case label disagrees with the pool folder it came from. None of the 30,571 flagged line numbers points at a blank line, so the scanner line numbers match the saved source. And 2,710 of the 2,714 masked files are unique; the four shared files are each shared by two cases with the same label. Near-duplicates are not removed: in a template-generated suite they are expected, and the split below is meant to limit their effect.
+Three consistency checks were run. No case label disagrees with the pool folder it came from. None of the 30,571 flagged line numbers points at a blank line, so the scanner line numbers match the saved source. And 2,710 of the 2,714 masked files are unique; the four shared files are each shared by two cases with the same label. Near-duplicates are not removed. In a synthetic suite of constructed cases some are to be expected, and the split below is meant to limit their effect.
 
 ### Masking and Input Construction
 
@@ -101,11 +104,11 @@ Two single-input CodeBERT variants use the same recipe: *alert-only* (500 tokens
 
 ### Evaluation Splits
 
-**Leave-one-category-out (LOCO, headline).** Each of the 11 categories is held out in turn; the model is trained on the other ten and tested on the held-out one. A held-out category shares no template with the training data, so template memorization cannot help, and the split matches a filter meeting a kind of vulnerability it was not trained on. **Random stratified 5-fold (in-distribution reference).** Near-identical template siblings fall on both sides, so it is run only for the token baselines and reported only as a reference. We did not train CodeBERT on it. In both splits the validation slice is drawn from the training side with a fixed seed and is never trained on. The baselines use exactly the same training, validation and test cases as the CodeBERT run for each category, checked case by case against the saved predictions.
+**Leave-one-category-out (LOCO, headline).** Each of the 11 categories is held out in turn; the model is trained on the other ten and tested on the held-out one. Holding out a category removes its near-duplicates from the training data, but shared helper code can still carry signal across categories (Section IV), so this split is a stricter test than a random one, not a guarantee against shortcuts. It also matches a filter meeting a kind of vulnerability it was not trained on, and held-out groups have been used before: projects in [6] and CWE families in [25]. **Random stratified 5-fold (in-distribution reference).** Similar cases can fall on both sides, so it is run only for the token baselines and reported only as a reference. We did not train CodeBERT on it. In both splits the validation slice is drawn from the training side with a fixed seed and is never trained on. The baselines use exactly the same training, validation and test cases as the CodeBERT run for each category, checked case by case against the saved predictions.
 
 ### Operating Point and Threshold Rules
 
-The best agent configuration in [1] keeps 1,097 of 1,411 completed TP runs (77.7%) and passes 83 FPs, 6.4% of the 1,303 alerted FP cases (6.3% of the 1,325 non-vulnerable cases used in [1]). We compare at this TP retention, so every threshold rule aims at keeping 77.75% of TPs. Because the agent gives a yes/no verdict and the others give scores, a threshold has to be chosen without looking at the held-out category.
+The best agent configuration in [1] keeps 1,097 of 1,411 completed TP runs (77.7%) and passes 83 FPs, 6.4% of the 1,303 alerted FP cases (6.3% of the 1,325 non-vulnerable cases used in [1]). We compare at this TP retention, so every threshold rule aims at keeping 77.75% of TPs. Matching TP retention is not new here: Xiong and Zhang [1] report the agent's TP retention, and Wagner et al. [11] make keeping every true positive their goal on the OWASP Benchmark. Because the agent gives a yes/no verdict and the others give scores, a threshold has to be chosen without looking at the held-out category.
 
 - **P1 (planned).** The threshold keeps 77.75% of the TPs in the validation slice. We report the TP retention and FP pass-through actually achieved on the held-out category; they can differ from 77.75%, and how much they differ shows how well a threshold learned on some categories transfers to a new one.
 - **P2 (post-hoc, CodeBERT arms).** P1 turned out to transfer badly (Section IV), because the validation slice shares its categories with the training data. P2 takes the threshold from the TP *test* scores of the other ten folds, that is, scores of categories the scoring model never saw. This is only approximately nested: those ten models were trained with the held-out category's labels, which the model under test never saw. Only one scalar crosses over.
@@ -143,8 +146,8 @@ The pipeline is a set of scripts (`build_dataset.py`, `train_codebert.py`, `base
 
 ## References (new in this section; continue the Section II list)
 
-[17] Z. Feng et al., "CodeBERT: A pre-trained model for programming and natural languages," in *Findings Assoc. Comput. Linguistics: EMNLP 2020*, 2020, pp. 1536–1547. [VERIFY]
+[17] Z. Feng et al., "CodeBERT: A pre-trained model for programming and natural languages," in *Findings Assoc. Comput. Linguistics: EMNLP 2020*, 2020, pp. 1536–1547, doi: 10.18653/v1/2020.findings-emnlp.139.
 
-[18] I. Loshchilov and F. Hutter, "Decoupled weight decay regularization," in *Proc. Int. Conf. Learn. Represent. (ICLR)*, 2019. [VERIFY]
+[18] I. Loshchilov and F. Hutter, "Decoupled weight decay regularization," in *Proc. Int. Conf. Learn. Represent. (ICLR)*, 2019. [Online]. Available: https://openreview.net/forum?id=Bkg6RiCqY7
 
-[19] F. Pedregosa et al., "Scikit-learn: Machine learning in Python," *J. Mach. Learn. Res.*, vol. 12, pp. 2825–2830, 2011. [VERIFY]
+[19] F. Pedregosa et al., "Scikit-learn: Machine learning in Python," *J. Mach. Learn. Res.*, vol. 12, pp. 2825–2830, 2011.
